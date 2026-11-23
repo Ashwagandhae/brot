@@ -320,6 +320,19 @@ function selectByChar(view: EditorView, mode: NonInsertMode, forward: boolean) {
 	});
 }
 
+function docLineStep(doc: Text, pos: number, forward: boolean): number | null {
+	const line = doc.lineAt(pos);
+	const targetNumber = line.number + (forward ? 1 : -1);
+
+	if (targetNumber < 1 || targetNumber > doc.lines) {
+		return null;
+	}
+
+	const target = doc.line(targetNumber);
+
+	return target.from + Math.min(pos - line.from, target.length);
+}
+
 function selectByLine(view: EditorView, mode: NonInsertMode, forward: boolean) {
 	const doc = view.state.doc;
 	const count = cmdCount(mode);
@@ -329,7 +342,7 @@ function selectByLine(view: EditorView, mode: NonInsertMode, forward: boolean) {
 		let selection = initial;
 
 		for (let _i = 0; _i < count; _i++) {
-			selection = view.moveVertically(
+			const moved = view.moveVertically(
 				EditorSelection.cursor(
 					selection.head,
 					selection.assoc,
@@ -338,6 +351,17 @@ function selectByLine(view: EditorView, mode: NonInsertMode, forward: boolean) {
 				),
 				forward,
 			);
+
+			if (moved.head === selection.head) {
+				// visual movement made no progress (e.g. content whose
+				// coordinates can't be measured): fall back to document-line
+				// movement so navigation never gets stuck
+				const fallback = docLineStep(doc, selection.head, forward);
+				if (fallback == null) break;
+				selection = EditorSelection.cursor(fallback);
+			} else {
+				selection = moved;
+			}
 		}
 
 		return internalSelToCM(
@@ -393,6 +417,18 @@ function cursorByLine(view: EditorView, mode: NonInsertMode, forward: boolean) {
 				EditorSelection.cursor(cursor, assoc, undefined, goalColumn),
 				forward,
 			);
+
+			if (next.head === cursor) {
+				// visual movement made no progress (e.g. content whose
+				// coordinates can't be measured): fall back to document-line
+				// movement so navigation never gets stuck
+				const fallback = docLineStep(doc, cursor, forward);
+				if (fallback == null) break;
+				cursor = fallback;
+				assoc = 0;
+				goalColumn = undefined;
+				continue;
+			}
 
 			cursor = next.to;
 			assoc = next.assoc;

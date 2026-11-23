@@ -105,8 +105,14 @@ class PreviewWidget extends WidgetType {
 export const previewDecorationPlugin = ViewPlugin.fromClass(
 	class {
 		decorations: DecorationSet;
+		// zero-size hidden source has no usable coordinates, so cursor
+		// movement must treat it as atomic or navigation gets stuck in it
+		atomicHidden: DecorationSet;
+
 		constructor(view: EditorView) {
-			this.decorations = getPreviewDecorations(view);
+			const { decorations, atomic } = getPreviewDecorations(view);
+			this.decorations = decorations;
+			this.atomicHidden = atomic;
 		}
 
 		update(update: ViewUpdate) {
@@ -119,32 +125,47 @@ export const previewDecorationPlugin = ViewPlugin.fromClass(
 				update.viewportChanged ||
 				previewStateChanged
 			) {
-				this.decorations = getPreviewDecorations(update.view);
+				const { decorations, atomic } = getPreviewDecorations(update.view);
+				this.decorations = decorations;
+				this.atomicHidden = atomic;
 			}
 		}
 	},
 	{
 		decorations: (v) => v.decorations,
+		provide: (plugin) =>
+			EditorView.atomicRanges.of(
+				(view) => view.plugin(plugin)?.atomicHidden ?? Decoration.none,
+			),
 	},
 );
 
-function getPreviewDecorations(view: EditorView): DecorationSet {
-	return RangeSet.join([
-		buildHideDecorations(view),
-		buildPreviewDecorations(view),
-	]);
+function getPreviewDecorations(view: EditorView): {
+	decorations: DecorationSet;
+	atomic: DecorationSet;
+} {
+	const { decorations: hide, atomic } = buildHideDecorations(view);
+	return {
+		decorations: RangeSet.join([hide, buildPreviewDecorations(view)]),
+		atomic,
+	};
 }
-function buildHideDecorations(view: EditorView): DecorationSet {
+function buildHideDecorations(view: EditorView): {
+	decorations: DecorationSet;
+	atomic: DecorationSet;
+} {
 	const builder = new RangeSetBuilder<Decoration>();
+	const atomicBuilder = new RangeSetBuilder<Decoration>();
 	for (const { area } of getPreviews(view.visibleRanges, view.state)) {
 		if (area.isCursorInside(view.state)) continue;
-		builder.add(
-			area.docRange.from,
-			area.docRange.to,
-			area.isBlock ? blockHiddenMark : inlineHiddenMark,
-		);
+		if (area.isBlock) {
+			builder.add(area.docRange.from, area.docRange.to, blockHiddenMark);
+		} else {
+			builder.add(area.docRange.from, area.docRange.to, inlineHiddenMark);
+			atomicBuilder.add(area.docRange.from, area.docRange.to, inlineHiddenMark);
+		}
 	}
-	return builder.finish();
+	return { decorations: builder.finish(), atomic: atomicBuilder.finish() };
 }
 
 function buildPreviewDecorations(view: EditorView): DecorationSet {
