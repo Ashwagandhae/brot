@@ -53,7 +53,7 @@ body {
 
   --back-hue-back: 0;
   --back-hue-front: 0;
-  --back-color-chroma: 0.03;
+  --back-color-chroma: 0.08;
   --back-chroma: 0;
 
   --back: oklch(var(--level-1) var(--back-chroma) var(--back-hue-back));
@@ -98,6 +98,7 @@ button {
   margin: 0;
   color: var(--text);
 }
+
 button:hover {
   background: var(--back-2);
 }
@@ -109,9 +110,11 @@ button:active {
 button.toggled {
   background: var(--back-3);
 }
+
 button.toggled:hover {
   background: var(--back-4);
 }
+
 button.toggled:active {
   background: var(--back-5);
 }
@@ -120,10 +123,12 @@ button.hidden {
   background: var(--back-0);
   color: transparent;
 }
+
 button.hidden:hover {
   background: var(--back-1);
   color: var(--text);
 }
+
 button.hidden:active {
   background: var(--back-3);
   color: var(--text);

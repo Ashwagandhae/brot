@@ -1,4 +1,8 @@
-import { bracketMatching, syntaxHighlighting } from "@codemirror/language";
+import {
+	bracketMatching,
+	foldGutter,
+	syntaxHighlighting,
+} from "@codemirror/language";
 import { EditorSelection, type StateCommand } from "@codemirror/state";
 import {
 	history,
@@ -28,6 +32,7 @@ import {
 import { closeBrackets } from "@codemirror/autocomplete";
 import { theme } from "./theme";
 import { previewLinter } from "./previewLinter";
+import { syntaxNodeFoldService } from "./fold";
 import { helix } from "./helix/lib";
 import { commands, type TypableCommand } from "./helix/lib";
 
@@ -70,6 +75,7 @@ export async function typstishLivePreview(
 		EditorState.tabSize.of(2),
 		bracketMatching(),
 		closeBrackets(),
+		syntaxNodeFoldService,
 	];
 	if (options.helix) {
 		res.push(

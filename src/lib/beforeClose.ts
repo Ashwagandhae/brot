@@ -1,19 +1,25 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { isTauri } from "./platform";
+import type { UnlistenFn } from "@tauri-apps/api/event";
 
-let isClosing = false;
+export async function onBeforeClose(
+	handler: () => Promise<void>,
+): Promise<UnlistenFn | null> {
+	if (isTauri()) {
+		let win = getCurrentWindow();
+		console.log("registering onCloseRequested");
+		let unlisten = win.onCloseRequested(async (event) => {
+			console.log("close requested");
 
-export function onBeforeClose(handler: () => Promise<void>) {
-	let win = getCurrentWindow();
-	win.onCloseRequested(async (event) => {
-		if (isClosing) return;
+			event.preventDefault();
 
-		event.preventDefault();
-		isClosing = true;
-
-		try {
-			await handler();
-		} finally {
-			await win.close();
-		}
-	});
+			try {
+				await handler();
+			} finally {
+				await win.destroy();
+			}
+		});
+		return await unlisten;
+	}
+	return null;
 }

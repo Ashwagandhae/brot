@@ -1,26 +1,30 @@
 <script lang="ts">
   import { onDestroy, onMount } from "svelte";
   import { openUrl } from "@tauri-apps/plugin-opener";
-  import { syntaxTree } from "@codemirror/language";
+  import {
+    foldAll,
+    foldedRanges,
+    syntaxTree,
+    toggleFold,
+    unfoldAll,
+  } from "@codemirror/language";
   import { getPlatformName, isTauri } from "./platform";
 
   import { type ActionRegistryManager } from "./actions";
 
   import { EditorView } from "codemirror";
   import { typstishLivePreview } from "./editor";
+  import { updateSourcePlugin } from "./editor/previewExtension";
+  import { Transaction } from "@codemirror/state";
 
   let {
     initContent,
-    getContent = $bindable(),
-    setContent = $bindable(),
     registry = $bindable(),
     onupdate,
     onfocus,
     onselectionchange,
   }: {
     initContent: string;
-    getContent: () => string;
-    setContent: (markdown: string) => void;
     registry: ActionRegistryManager;
     onupdate?: () => void;
     onfocus?: () => void;
@@ -31,15 +35,25 @@
   let viewPromise: Promise<EditorView> | null = null;
   let element: HTMLElement;
 
-  getContent = () => {
-    return view!.state.doc.toString();
-  };
+  export async function beforeClose() {
+    if (view == null) return;
+    let plugin = view.plugin(updateSourcePlugin);
+    if (plugin == null) return;
+    await plugin.api.closeEditorView();
+    return;
+  }
 
-  setContent = (content: string) => {
+  export function getContent() {
+    return view!.state.doc.toString();
+  }
+
+  export function setContent(content: string) {
     if (view == null) return;
 
     const { anchor, head } = view.state.selection.main;
     const newLength = content.length;
+    let main = document.querySelector("main");
+    let scrollTop = main?.scrollTop;
 
     view.dispatch({
       changes: {
@@ -47,16 +61,35 @@
         to: view.state.doc.length,
         insert: content,
       },
-
+      annotations: Transaction.userEvent.of("input.format"),
       selection: {
         anchor: Math.min(anchor, newLength),
         head: Math.min(head, newLength),
       },
     });
-  };
+    requestAnimationFrame(() => {
+      if (main != null && scrollTop != null) {
+        main.scrollTop = scrollTop;
+      }
+    });
+  }
   function initRegistry(editor: Promise<EditorView>) {
     registry.add({
       getEditor: () => editor,
+      toggleFold() {
+        if (view == null) return;
+        toggleFold(view);
+      },
+      toggleFoldAll() {
+        if (view == null) return;
+        const state = view.state;
+        let folded = foldedRanges(state);
+        if (folded.size == 0) {
+          foldAll(view);
+        } else {
+          unfoldAll(view);
+        }
+      },
     });
   }
   onMount(() => {

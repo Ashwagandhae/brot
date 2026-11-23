@@ -6,11 +6,8 @@ use ts_rs::TS;
 pub struct Utf16Index(usize);
 impl Utf16Index {
     pub fn from_utf8_index(target_utf8: usize, text: &str) -> Option<Self> {
-        if target_utf8 == 0 {
-            return Some(Self(0));
-        }
-        if target_utf8 == text.len() {
-            return Some(Self(text.chars().map(|ch| ch.len_utf16()).sum()));
+        if !text.is_char_boundary(target_utf8) {
+            return None;
         }
 
         let mut current_utf16 = 0;
@@ -21,8 +18,9 @@ impl Utf16Index {
             current_utf16 += ch.len_utf16();
         }
 
-        None
+        Some(Self(current_utf16))
     }
+
     pub fn to_utf8_index(&self, text: &str) -> Option<usize> {
         let mut current_utf16 = 0;
 
@@ -30,6 +28,11 @@ impl Utf16Index {
             if current_utf16 == self.0 {
                 return Some(byte_offset);
             }
+
+            if current_utf16 > self.0 {
+                return None;
+            }
+
             current_utf16 += ch.len_utf16();
         }
 

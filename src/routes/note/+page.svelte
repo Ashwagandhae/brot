@@ -13,6 +13,7 @@
   import { getPathHues, setCssVarsFromHues, setPathContext } from "$lib/path";
   import { getTagConfigsContext } from "$lib/tagConfig";
   import { getViewStateContext } from "$lib/viewState";
+  import { onDestroy } from "svelte";
 
   let viewState = getViewStateContext();
 
@@ -46,9 +47,10 @@
   $effect(() => {
     setCssVarsFromHues(getPathHues(path, tagConfigs()), document.body);
   });
-  onBeforeClose(async () => {
-    await noteView?.saveUnsaved();
+  let unlistenBeforeClose = onBeforeClose(async () => {
+    await noteView?.beforeClose();
   });
+  onDestroy(async () => (await unlistenBeforeClose)?.());
 
   let refreshKey = $state(false);
   let noteView: NoteView | null = $state(null);

@@ -1,9 +1,10 @@
 import * as view from "@codemirror/view";
 import { syntaxTree } from "@codemirror/language";
 import { RangeSetBuilder } from "@codemirror/state";
-import type { Extension } from "@codemirror/state";
+import type { EditorState, Extension } from "@codemirror/state";
 import { Decoration } from "@codemirror/view";
 import { isCursorInside } from "./typstTree";
+import { type SyntaxNode } from "@lezer/common";
 
 export const dynamicHeadingTheme: Extension = view.EditorView.theme({
 	"&": {
@@ -60,41 +61,38 @@ export const dynamicHeadingSizes = view.ViewPlugin.fromClass(
 						if (node.name === "Heading") {
 							const markerNode = node.node.getChild("HeadingMarker");
 
-							if (markerNode) {
-								const markerText = view.state.sliceDoc(
-									markerNode.from,
-									markerNode.to,
-								);
-								const level = Math.min(markerText.trim().length, 6);
+							if (markerNode == null) {
+								return;
+							}
+							const level = getMarkerLevel(markerNode, view.state);
 
-								let textStart = markerNode.to;
-								const nextNode = markerNode.nextSibling;
-								if (nextNode && nextNode.name === "Space") {
-									textStart = nextNode.to;
-								}
+							let textStart = markerNode.to;
+							const nextNode = markerNode.nextSibling;
+							if (nextNode && nextNode.name === "Space") {
+								textStart = nextNode.to;
+							}
 
-								const markerClass = isCursorInside(view.state, {
-									from: markerNode.from,
-									to: textStart,
-								})
-									? "cm-heading-marker"
-									: "cm-heading-marker cm-heading-marker-hidden";
+							const markerClass = isCursorInside(view.state, {
+								from: markerNode.from,
+								to: textStart,
+							})
+								? "cm-heading-marker"
+								: "cm-heading-marker cm-heading-marker-hidden";
 
+							builder.add(
+								markerNode.from,
+								textStart,
+								Decoration.mark({ class: markerClass }),
+							);
+
+							if (textStart < node.to) {
 								builder.add(
-									markerNode.from,
 									textStart,
-									Decoration.mark({ class: markerClass }),
+									node.to,
+									Decoration.mark({
+										class: `cm-heading-text cm-heading-${level}`,
+									}),
 								);
-
-								if (textStart < node.to) {
-									builder.add(
-										textStart,
-										node.to,
-										Decoration.mark({
-											class: `cm-heading-text cm-heading-${level}`,
-										}),
-									);
-								}
 							}
 						}
 					},
@@ -108,3 +106,11 @@ export const dynamicHeadingSizes = view.ViewPlugin.fromClass(
 		decorations: (v) => v.decorations,
 	},
 );
+export function getMarkerLevel(
+	markerNode: SyntaxNode,
+	state: EditorState,
+): number {
+	const markerText = state.sliceDoc(markerNode.from, markerNode.to);
+	const level = Math.min(markerText.trim().length, 6);
+	return level;
+}

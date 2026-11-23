@@ -57,6 +57,21 @@ export const inlineMarkupTheme: Extension = EditorView.theme({
 		color: "var(--link-color)",
 		textDecoration: "underline",
 	},
+	".cm-markup-raw-inline": {
+		background: "var(--back-translucent)",
+		borderRadius: "4px",
+	},
+	".cm-markup-raw-line": {
+		background: "var(--back-translucent-1)",
+	},
+	".cm-markup-raw-line.first": {
+		borderTopLeftRadius: "4px",
+		borderTopRightRadius: "4px",
+	},
+	".cm-markup-raw-line.last": {
+		borderBottomLeftRadius: "4px",
+		borderBottomRightRadius: "4px",
+	},
 	...Object.fromEntries(
 		Object.entries(markupFuncs).map(([key, val]) => [
 			"." + markupFuncToClass(key),
@@ -91,6 +106,8 @@ function getInlineMarkupDecorations(view: EditorView) {
 			getMarkupFuncDecorations,
 			getLinkFuncDecorations,
 			getLinkDecorations,
+			getRawInlineBackDecorations,
+			getRawMultilineBackDecorations,
 		].map((f) => f(view)),
 	);
 }
@@ -147,20 +164,24 @@ function findRawSurrounder(node: SyntaxNode) {
 		node.firstChild?.name === "RawDelim" &&
 		node.lastChild?.name === "RawDelim"
 	) {
-		const res = [
+		let first = node.firstChild;
+		let firstFrom = node.from;
+		if (first.nextSibling?.name == "RawLang") {
+			first = first.nextSibling;
+		}
+		if (first.nextSibling?.name == "RawTrimmed") {
+			first = first.nextSibling;
+		}
+		return [
 			{
-				from: node.firstChild.from,
-				to: node.firstChild.to,
+				from: firstFrom,
+				to: first.to,
 			},
 			{
 				from: node.lastChild.from,
 				to: node.lastChild.to,
 			},
 		];
-		if (node.firstChild.nextSibling?.name == "RawLang") {
-			res.splice(1, 0, node.firstChild.nextSibling);
-		}
-		return res;
 	}
 	return null;
 }
@@ -301,6 +322,16 @@ function getLinkFuncParts(
 		rightBracket,
 	};
 }
+function nextSiblingMatching(
+	node: SyntaxNode,
+	match: (node: SyntaxNode) => boolean,
+): SyntaxNode | null {
+	let current = node.nextSibling;
+	while (current != null && !match(current)) {
+		current = current.nextSibling;
+	}
+	return current;
+}
 function getLinkDecorations(view: EditorView): DecorationSet {
 	const builder = new RangeSetBuilder<Decoration>();
 	for (const { from, to } of view.visibleRanges) {
@@ -319,6 +350,102 @@ function getLinkDecorations(view: EditorView): DecorationSet {
 		});
 	}
 	return builder.finish();
+}
+function getRawInlineBackDecorations(view: EditorView): DecorationSet {
+	const builder = new RangeSetBuilder<Decoration>();
+	for (const { from, to } of view.visibleRanges) {
+		syntaxTree(view.state).iterate({
+			from,
+			to,
+			enter(node) {
+				if (node.name != "Raw") return;
+
+				if (!isNodeMultiline(view.state, node)) {
+					builder.add(
+						node.from,
+						node.to,
+						Decoration.mark({ class: "cm-markup-raw-inline" }),
+					);
+				}
+			},
+		});
+	}
+	return builder.finish();
+}
+function getRawMultilineBackDecorations(view: EditorView): DecorationSet {
+	const lineClasses = new Map<number, Set<string>>();
+
+	for (const { from, to } of view.visibleRanges) {
+		syntaxTree(view.state).iterate({
+			from,
+			to,
+			enter(node) {
+				if (node.name != "Raw") return;
+
+				if (isNodeMultiline(view.state, node)) {
+					let firstImportant = node.node.firstChild;
+					while (
+						firstImportant != null &&
+						(firstImportant?.name == "RawDelim" ||
+							firstImportant?.name == "RawLang" ||
+							firstImportant?.name == "RawTrimmed")
+					) {
+						firstImportant = firstImportant.nextSibling;
+					}
+					if (firstImportant == null) return;
+
+					let lastImportant = node.node.lastChild;
+					while (
+						lastImportant != null &&
+						(lastImportant?.name == "RawDelim" ||
+							lastImportant?.name == "RawLang" ||
+							lastImportant?.name == "RawTrimmed")
+					) {
+						lastImportant = lastImportant.prevSibling;
+					}
+					if (lastImportant == null) return;
+
+					const startLine = view.state.doc.lineAt(firstImportant.from);
+					const endLine = view.state.doc.lineAt(lastImportant.to);
+
+					for (let i = startLine.number; i <= endLine.number; i++) {
+						const currentLine = view.state.doc.line(i);
+
+						if (!lineClasses.has(currentLine.from)) {
+							lineClasses.set(
+								currentLine.from,
+								new Set(["cm-markup-raw-line"]),
+							);
+						}
+
+						const classes = lineClasses.get(currentLine.from)!;
+						if (i == startLine.number) classes.add("first");
+						if (i == endLine.number) classes.add("last");
+					}
+				}
+			},
+		});
+	}
+
+	const builder = new RangeSetBuilder<Decoration>();
+
+	const sortedPositions = Array.from(lineClasses.keys()).sort((a, b) => a - b);
+
+	for (const pos of sortedPositions) {
+		const classes = Array.from(lineClasses.get(pos)!).join(" ");
+		builder.add(pos, pos, Decoration.line({ class: classes }));
+	}
+
+	return builder.finish();
+}
+function isNodeMultiline(
+	state: EditorState,
+	node: { from: number; to: number },
+): boolean {
+	const startLine = state.doc.lineAt(node.from);
+	const endLine = state.doc.lineAt(node.to);
+
+	return startLine.number !== endLine.number;
 }
 export const clickableLinkHandler = (options: {
 	linkHandler: (url: string) => void;

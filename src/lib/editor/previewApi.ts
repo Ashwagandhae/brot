@@ -3,7 +3,7 @@ import type { PreviewerResult } from "../../../src-tauri/bindings/PreviewerResul
 import { msg } from "$lib/message";
 
 export class PreviewerApi {
-	constructor(private editorViewId: string) {}
+	constructor(public editorViewId: string) {}
 
 	async updateSource(change: SourceChange): Promise<PreviewerResult> {
 		return await msg("previewerUpdateSource", {

@@ -38,9 +38,8 @@
   } = $props();
 
   let note: Note | null = $state(null);
+  let editor: Editor | null = $state(null);
   let initContent: string | null = $state(null);
-  let getContent: () => string = $state(() => "");
-  let setContent: (markdown: string) => void = $state(() => {});
   let focusState = getFocusStateContext();
 
   let componentPaletteContext = getComponentPaletteContext();
@@ -56,11 +55,12 @@
       getNoteTitle: () => pathToTitleString(path),
       toggleNoteMinimized: () => toggleMinimize(),
       saveNote: async () => {
-        let content = getContent();
+        if (editor == null) return;
+        let content = editor.getContent();
         let { format } = await import("@typstyle/typstyle-wasm-bundler");
-        let formattedContent = format(content, {});
+        let formattedContent = format(content, { max_width: 200 });
         formattedContent = formattedContent.trimEnd();
-        setContent(formattedContent);
+        editor.setContent(formattedContent);
         await saveNote();
         saved = true;
       },
@@ -102,23 +102,31 @@
 
   async function saveNote() {
     if (note == null) return;
-    note.content = getContent();
+    if (editor == null) return;
+    note.content = editor.getContent();
     await msg("updateNote", { path, note });
   }
 
   let saved = $state(true);
   let interval = setInterval(async () => {
-    saveUnsaved();
+    await saveUnsaved();
   }, 1000);
   onDestroy(() => {
     clearInterval(interval);
   });
-  export async function saveUnsaved() {
+  async function saveUnsaved() {
     if (note == null) return;
     if (!saved) {
       await saveNote();
     }
     saved = true;
+  }
+  export async function beforeClose() {
+    await saveUnsaved();
+    if (editor != null) {
+      console.log("called beforeClose on editor");
+      await editor.beforeClose();
+    }
   }
 
   function handleUpdate() {
@@ -186,8 +194,8 @@
   });
 
   function toggleMinimize() {
-    if (!minimized) {
-      initContent = getContent();
+    if (!minimized && editor != null) {
+      initContent = editor.getContent();
     }
     minimized = !minimized;
   }
@@ -229,12 +237,11 @@
       {:else}
         <Editor
           {initContent}
-          bind:getContent
-          bind:setContent
           bind:registry
           {onfocus}
           onupdate={handleUpdate}
           onselectionchange={handleSelectionChange}
+          bind:this={editor}
         ></Editor>
       {/if}
     </div>

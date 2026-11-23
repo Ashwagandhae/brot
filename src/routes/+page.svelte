@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, untrack } from "svelte";
+  import { onDestroy, onMount, untrack } from "svelte";
   import NoteView from "$lib/NoteView.svelte";
   import { getViewStateContext } from "$lib/viewState";
   import { msg } from "$lib/message";
@@ -46,9 +46,10 @@
   let minimized: { [key: string]: boolean } = $state({});
   let noteViews: { [key: string]: NoteView } = $state({});
   let refreshKey = $state(false);
-  onBeforeClose(async () => {
-    await Promise.all(Object.values(noteViews).map((x) => x.saveUnsaved()));
+  let unlistenBeforeClose = onBeforeClose(async () => {
+    await Promise.all(Object.values(noteViews).map((x) => x.beforeClose()));
   });
+  onDestroy(async () => (await unlistenBeforeClose)?.());
 
   setPathContext({
     setPath: (from, to) => {

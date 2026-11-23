@@ -161,7 +161,11 @@ export const indentPlugin: Extension = ViewPlugin.fromClass(
 		}
 
 		update(update: ViewUpdate) {
-			if (update.docChanged || update.viewportChanged) {
+			if (
+				update.docChanged ||
+				update.viewportChanged ||
+				syntaxTree(update.state) !== syntaxTree(update.startState)
+			) {
 				this.decorations = this.buildDecorations(update.view);
 			}
 		}
@@ -171,6 +175,18 @@ export const indentPlugin: Extension = ViewPlugin.fromClass(
 			const { doc } = view.state;
 
 			for (const { from, to } of view.visibleRanges) {
+				const rawRanges: { from: number; to: number }[] = [];
+				syntaxTree(view.state).iterate({
+					from,
+					to,
+					enter: (node) => {
+						if (node.name === "Raw") {
+							rawRanges.push({ from: node.from, to: node.to });
+							return false;
+						}
+					},
+				});
+
 				for (let pos = from; pos <= to; ) {
 					const line = doc.lineAt(pos);
 					const lineText = line.text;
@@ -180,7 +196,11 @@ export const indentPlugin: Extension = ViewPlugin.fromClass(
 						? leadingSpaceMatch[0].length
 						: 0;
 
-					if (spaceCount > 0) {
+					const inRaw = rawRanges.some(
+						(r) => line.from >= r.from && line.from < r.to,
+					);
+
+					if (spaceCount > 0 && !inRaw) {
 						for (let i = 0; i < spaceCount; i++) {
 							builder.add(line.from + i, line.from + i + 1, spaceMark);
 						}

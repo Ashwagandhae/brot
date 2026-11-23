@@ -31,31 +31,8 @@ export const actions = {
 	increaseEditorFontSize: [],
 	reduceEditorFontSize: [],
 	resetEditorFontSize: [],
-
-	// blockquote
-	toggleBlockquote: [],
-	setBlockquote: [],
-	unsetBlockquote: [],
-	// bold
-	setBold: [],
-	unsetBold: [],
-	toggleBold: [],
-	// code
-	setCode: [],
-	unsetCode: [],
-	toggleCode: [],
-	// italic
-	setItalic: [],
-	unsetItalic: [],
-	toggleItalic: [],
-	// strike
-	setStrike: [],
-	unsetStrike: [],
-	toggleStrike: [],
-	// underline
-	setUnderline: [],
-	unsetUnderline: [],
-	toggleUnderline: [],
+	toggleFold: [],
+	toggleFoldAll: [],
 } as const;
 
 export type ActionRegistry = BuildActions & {

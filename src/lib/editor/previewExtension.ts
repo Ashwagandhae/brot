@@ -83,6 +83,7 @@ export const previewStateField = StateField.define<PreviewState>({
 			};
 		}
 		let newStatusMap = value.statusMap;
+		let changed = false;
 		for (const effect of transaction.effects) {
 			if (effect.is(previewerResultEffect)) {
 				const res = effect.value;
@@ -95,12 +96,14 @@ export const previewStateField = StateField.define<PreviewState>({
 						const key = getRangeKey(range);
 						map[key] = html;
 					}
+					changed = true;
 					newStatusMap = { type: "normal", map };
 				} else {
 					let diags = null;
 					if (res.result.err.type == "CompileFailure") {
 						diags = res.result.err.diags;
 					}
+					changed = true;
 					newStatusMap = {
 						type: "compileErr",
 						diags,
@@ -109,49 +112,53 @@ export const previewStateField = StateField.define<PreviewState>({
 				}
 			}
 		}
-		return { docVersion: value.docVersion, statusMap: newStatusMap };
+		if (changed) {
+			return { docVersion: value.docVersion, statusMap: newStatusMap };
+		} else {
+			return value;
+		}
 	},
 });
-export const updateSourcePlugin = ViewPlugin.fromClass(
-	class implements PluginValue {
-		init: boolean;
-		api: PreviewerApi;
-		constructor(view: EditorView) {
-			this.init = false;
-			this.api = new PreviewerApi(crypto.randomUUID());
-			this.maybeInit(view);
+export class UpdateSourcePlugin {
+	init: boolean;
+	api: PreviewerApi;
+	constructor(view: EditorView) {
+		this.init = false;
+		this.api = new PreviewerApi(crypto.randomUUID());
+		this.maybeInit(view);
+	}
+	maybeInit(view: EditorView) {
+		if (this.init) {
+			return;
 		}
-		maybeInit(view: EditorView) {
-			if (this.init) {
-				return;
-			}
-			const previewAreas = getPreviewAreas(view.visibleRanges, view.state);
-			if (previewAreas.size > 0) {
-				const initialText = view.state.doc.toString();
-				updateSource(view, { Replace: initialText }, this.api);
-				this.init = true;
-			}
+		const previewAreas = getPreviewAreas(view.visibleRanges, view.state);
+		if (previewAreas.size > 0) {
+			const initialText = view.state.doc.toString();
+			updateSource(view, { Replace: initialText }, this.api);
+			this.init = true;
 		}
+	}
 
-		update(update: ViewUpdate) {
-			if (!this.init) {
-				this.maybeInit(update.view);
-			} else {
-				if (update.docChanged) {
-					const edits: [{ start: number; end: number }, string][] = [];
+	update(update: ViewUpdate) {
+		if (!this.init) {
+			this.maybeInit(update.view);
+		}
+		if (this.init) {
+			if (update.docChanged) {
+				const edits: [{ start: number; end: number }, string][] = [];
 
-					update.changes.iterChanges((start, end, _fromB, _toB, inserted) => {
-						edits.unshift([{ start, end }, inserted.toString()]);
-					});
-					updateSource(update.view, { Edits: edits }, this.api);
-				}
+				update.changes.iterChanges((start, end, _fromB, _toB, inserted) => {
+					edits.unshift([{ start, end }, inserted.toString()]);
+				});
+				updateSource(update.view, { Edits: edits }, this.api);
 			}
 		}
-		destroy(): void {
-			this.api.closeEditorView();
-		}
-	},
-);
+	}
+	destroy(): void {
+		this.api.closeEditorView();
+	}
+}
+export const updateSourcePlugin = ViewPlugin.fromClass(UpdateSourcePlugin);
 export function updateSource(
 	view: EditorView,
 	change: SourceChange,

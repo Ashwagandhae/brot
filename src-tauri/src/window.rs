@@ -3,7 +3,7 @@ use std::str::FromStr;
 
 use objc2::rc::autoreleasepool;
 use tauri::{
-    AppHandle, Manager, PhysicalPosition, PhysicalSize, State, WebviewWindow, WindowEvent,
+    AppHandle, Manager, PhysicalPosition, PhysicalSize, State, Theme, WebviewWindow, WindowEvent,
 };
 
 use crate::missed_events::Event;
@@ -177,6 +177,8 @@ pub fn open_and_get_window(
         tauri::WebviewUrl::App(locater.into_path()),
     )
     .title_bar_style(tauri::TitleBarStyle::Overlay)
+    .visible(false)
+    .theme(Some(Theme::Dark))
     .hidden_title(true);
 
     if let Locater::Pinned = &locater {

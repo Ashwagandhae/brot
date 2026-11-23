@@ -33,9 +33,13 @@ export function mixedLanguageReplacer(
 		if (parser == null) {
 			return null;
 		}
+		let firstTrimmed =
+			lang?.nextSibling?.name == "RawTrimmed" ? lang.nextSibling : null;
+		let lastTrimmed =
+			endDelim.prevSibling?.name == "RawTrimmed" ? endDelim.prevSibling : null;
 
-		const codeStart = lang.to;
-		const codeEnd = endDelim.from;
+		const codeStart = firstTrimmed != null ? firstTrimmed.to : lang.to;
+		const codeEnd = lastTrimmed != null ? lastTrimmed.from : endDelim.from;
 		const snippet = input.read(codeStart, codeEnd);
 
 		let langTree = parser.parse(snippet);
@@ -52,10 +56,16 @@ export function mixedLanguageReplacer(
 
 		pushLeaf(startDelim);
 		pushLeaf(lang);
+		if (firstTrimmed) {
+			pushLeaf(firstTrimmed);
+		}
 
 		newChildren.push(langTree);
 		newPositions.push(codeStart - node.from);
 
+		if (lastTrimmed) {
+			pushLeaf(lastTrimmed);
+		}
 		pushLeaf(endDelim);
 
 		return new Tree(node.type, newChildren, newPositions, node.to - node.from);

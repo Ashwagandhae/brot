@@ -18,6 +18,17 @@ import {
 	toggleComment,
 } from "@codemirror/commands";
 import {
+	foldable,
+	foldAll,
+	foldCode,
+	foldedRanges,
+	foldEffect,
+	foldService,
+	toggleFold,
+	unfoldAll,
+	unfoldCode,
+} from "@codemirror/language";
+import {
 	EditorSelection,
 	EditorState,
 	type Extension,
@@ -1491,6 +1502,21 @@ const helixCommandBindings: (options: Options) => {
 	space: {
 		["y"](view, mode) {
 			getCommandPanel(view).showMessage(yank(view, mode, "+"));
+		},
+		["v"](view, mode) {
+			view.dispatch({ effects: MODE_EFF.NORMAL });
+
+			toggleFold(view);
+		},
+		["V"](view, mode) {
+			view.dispatch({ effects: MODE_EFF.NORMAL });
+			const state = view.state;
+			let folded = foldedRanges(state);
+			if (folded.size == 0) {
+				foldAll(view);
+			} else {
+				unfoldAll(view);
+			}
 		},
 		["p"]: {
 			checkpoint: true,

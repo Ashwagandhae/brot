@@ -10,6 +10,7 @@ export const theme = EditorView.theme(
 			"--text-cursor": "oklch(0 0 0)",
 			"--back": "oklch(0.3 0 0)",
 			"--back-translucent": "oklch(1 0 0 / 0.1)",
+			"--back-translucent-1": "oklch(1 0 0 / 0.05)",
 			"--font-prop": "Atkinson Hyperlegible Next Variable",
 			"--font-mono": "JetBrains Mono Variable",
 			"--font-size-mono": "calc(0.9 * var(--font-size))",
@@ -73,6 +74,11 @@ export const theme = EditorView.theme(
 		},
 		".cm-line": {
 			padding: "0px",
+		},
+		".cm-foldPlaceholder": {
+			background: "var(--back-translucent)",
+			border: "none",
+			color: "var(--text)",
 		},
 	},
 	{ dark: true },

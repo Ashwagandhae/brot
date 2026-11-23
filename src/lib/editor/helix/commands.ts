@@ -906,6 +906,52 @@ function selectWord(view: EditorView) {
 
 	return;
 }
+// selects helix WORD, which just surrounds both sides till whitespace
+function selectWORD(view: EditorView) {
+	const mode = view.state.field(modeField);
+	const state = view.state;
+
+	const newRanges = [];
+	for (let seli = 0; seli < state.selection.ranges.length; seli++) {
+		const range = state.selection.ranges[seli];
+
+		let startPos = range.from;
+		let endPos = range.to;
+
+		const line = state.doc.lineAt(range.from);
+		const offset = range.from - line.from;
+
+		if (offset < line.length && !/\s/.test(line.text[offset])) {
+			let startOffset = offset;
+			let endOffset = offset;
+
+			while (startOffset > 0 && !/\s/.test(line.text[startOffset - 1])) {
+				startOffset--;
+			}
+
+			while (endOffset < line.length && !/\s/.test(line.text[endOffset])) {
+				endOffset++;
+			}
+
+			startPos = line.from + startOffset;
+			endPos = line.from + endOffset;
+		}
+
+		newRanges.push(EditorSelection.range(startPos, endPos));
+	}
+
+	if (newRanges.length > 0) {
+		view.dispatch({
+			selection: EditorSelection.create(newRanges, state.selection.mainIndex),
+		});
+	}
+
+	view.dispatch({
+		effects: mode.type === ModeType.Normal ? MODE_EFF.NORMAL : MODE_EFF.SELECT,
+	});
+
+	return;
+}
 export function extendToDelimiters(
 	view: EditorView,
 	char: string,
@@ -923,6 +969,9 @@ export function extendToDelimiters(
 			return;
 		case "w":
 			selectWord(view);
+			return;
+		case "W":
+			selectWORD(view);
 			return;
 	}
 

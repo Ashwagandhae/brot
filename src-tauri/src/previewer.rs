@@ -37,6 +37,14 @@ pub enum UpdateSourceError {
 pub struct Diagnostic {
     range: Range<Utf16Index>,
     message: String,
+    hints: Vec<(String, Option<Range<Utf16Index>>)>,
+    severity: Severity,
+}
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub enum Severity {
+    Error,
+    Warning,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
@@ -67,7 +75,12 @@ impl Previewer {
         }
     }
     pub fn close_editor_view(&mut self, editor_view_id: String) {
-        self.worlds.remove(&editor_view_id);
+        let world = self.worlds.remove(&editor_view_id);
+        println!(
+            "closed {}editor view {}",
+            if world.is_none() { "non-existing " } else { "" },
+            editor_view_id,
+        );
     }
     fn update_source_res(
         &mut self,
@@ -76,7 +89,7 @@ impl Previewer {
     ) -> Result<SpanIndex, UpdateSourceError> {
         let world = self
             .worlds
-            .entry(editor_view_id)
+            .entry(editor_view_id.clone())
             .or_insert(SimpleWorld::new());
 
         let source = world.main_source_mut();
@@ -100,6 +113,22 @@ impl Previewer {
                     Some(Diagnostic {
                         range: to_utf16_range(&text, &world.range(diag.span)?)?,
                         message: diag.message.to_string(),
+                        severity: match diag.severity {
+                            typst::diag::Severity::Error => Severity::Error,
+                            typst::diag::Severity::Warning => Severity::Warning,
+                        },
+                        hints: diag
+                            .hints
+                            .iter()
+                            .map(|hint| {
+                                (
+                                    hint.v.to_string(),
+                                    world
+                                        .range(diag.span)
+                                        .and_then(|range| to_utf16_range(&text, &range)),
+                                )
+                            })
+                            .collect(),
                     })
                 })
                 .collect(),
