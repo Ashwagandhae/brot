@@ -1,4 +1,11 @@
-import { linter, type Diagnostic } from "@codemirror/lint";
+import {
+	forEachDiagnostic,
+	linter,
+	setDiagnosticsEffect,
+	type Diagnostic,
+} from "@codemirror/lint";
+import { StateField, type EditorState } from "@codemirror/state";
+import { showTooltip, type Tooltip } from "@codemirror/view";
 import { previewStateField } from "./previewExtension";
 import type { Severity } from "../../../src-tauri/bindings/Severity";
 import type { Diagnostic as TypstDiagnostic } from "../../../src-tauri/bindings/Diagnostic";
@@ -35,8 +42,72 @@ export const previewLinter = linter(
 			return prevField !== nextField;
 		},
 		delay: 100,
+		// diagnostics under the caret are already shown by
+		// diagnosticCursorTooltip; don't duplicate them on hover
+		tooltipFilter: (diagnostics, state) => {
+			const head = state.selection.main.head;
+			return diagnostics.filter(
+				(diagnostic) => head < diagnostic.from || head > diagnostic.to,
+			);
+		},
 	},
 );
+// shows diagnostics under the caret as a tooltip, like helix does when
+// the cursor moves onto a diagnostic (hover tooltips still work too)
+export const diagnosticCursorTooltip = StateField.define<readonly Tooltip[]>({
+	create: getCursorDiagnosticTooltips,
+
+	update(tooltips, tr) {
+		if (
+			!tr.docChanged &&
+			!tr.selection &&
+			!tr.effects.some((e) => e.is(setDiagnosticsEffect))
+		) {
+			return tooltips;
+		}
+		return getCursorDiagnosticTooltips(tr.state);
+	},
+
+	provide: (f) => showTooltip.computeN([f], (state) => state.field(f)),
+});
+
+function getCursorDiagnosticTooltips(state: EditorState): readonly Tooltip[] {
+	const head = state.selection.main.head;
+
+	const found: { diagnostic: Diagnostic; from: number }[] = [];
+	forEachDiagnostic(state, (diagnostic, from, to) => {
+		if (head >= from && head <= to) {
+			found.push({ diagnostic, from });
+		}
+	});
+
+	if (found.length === 0) {
+		return [];
+	}
+
+	return [
+		{
+			pos: Math.min(...found.map((entry) => entry.from)),
+			above: true,
+			strictSide: false,
+			create: () => {
+				const dom = document.createElement("div");
+				dom.classList.add("cm-tooltip-lint");
+				for (const { diagnostic } of found) {
+					const item = document.createElement("div");
+					item.classList.add(
+						"cm-diagnostic",
+						`cm-diagnostic-${diagnostic.severity}`,
+					);
+					item.textContent = diagnostic.message;
+					dom.appendChild(item);
+				}
+				return { dom };
+			},
+		},
+	];
+}
+
 // seperates typst diagnostic hints into those that should be seperate
 // diagnostics and those that should be appended to message
 function seperateHints(hints: TypstDiagnostic["hints"]): {

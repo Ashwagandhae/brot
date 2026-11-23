@@ -31,7 +31,7 @@ import {
 } from "./inlineMarkup";
 import { closeBrackets } from "@codemirror/autocomplete";
 import { theme } from "./theme";
-import { previewLinter } from "./previewLinter";
+import { diagnosticCursorTooltip, previewLinter } from "./previewLinter";
 import { syntaxNodeFoldService } from "./fold";
 import { helix } from "./helix/lib";
 import { commands, type TypableCommand } from "./helix/lib";
@@ -65,6 +65,7 @@ export async function typstishLivePreview(
 		previewDecorationPlugin,
 		previewTooltipField,
 		previewLinter,
+		diagnosticCursorTooltip,
 	]);
 	const res = [
 		highlightSpecialChars(),
