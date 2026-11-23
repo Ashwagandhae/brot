@@ -124,6 +124,10 @@ import {
 	withHelixSelection,
 	mapSel,
 	rotateSelection,
+	rotateSelectionContents,
+	alignSelections,
+	selectSyntaxFamily,
+	moveParentNodeBoundary,
 	changeNumber,
 	yanksForSelection,
 	yank,
@@ -176,12 +180,51 @@ function startSearch(view: EditorView, mode: SearchMode) {
 				!query?.valid &&
 				mode !== SearchMode.Selection &&
 				mode !== SearchMode.Keep &&
-				mode !== SearchMode.Remove
+				mode !== SearchMode.Remove &&
+				mode !== SearchMode.Split
 			) {
 				return;
 			}
 
 			if (mode === SearchMode.Global) {
+				return;
+			}
+
+			if (mode === SearchMode.Split) {
+				if (!query.valid) {
+					if (!input) {
+						view.dispatch({
+							selection: initialSelection,
+						});
+					}
+					return;
+				}
+
+				const newRanges = [];
+
+				for (const sel of initialSelection.ranges) {
+					let pos = sel.from;
+					const cursor = query.getCursor(view.state, sel.from, sel.to);
+
+					for (let match = cursor.next(); !match.done; match = cursor.next()) {
+						if (match.value.from > pos) {
+							newRanges.push(EditorSelection.range(pos, match.value.from));
+						}
+						pos = match.value.to;
+					}
+
+					if (pos < sel.to) {
+						newRanges.push(EditorSelection.range(pos, sel.to));
+					}
+				}
+
+				view.dispatch({
+					selection:
+						newRanges.length === 0
+							? initialSelection
+							: EditorSelection.create(newRanges, 0),
+				});
+
 				return;
 			}
 
@@ -447,6 +490,11 @@ const helixCommandBindings: (options: Options) => {
 
 			panel.showSearchInput(SearchMode.Selection);
 		},
+		["S"](view) {
+			const panel = getCommandPanel(view);
+
+			panel.showSearchInput(SearchMode.Split);
+		},
 		["K"](view) {
 			const panel = getCommandPanel(view);
 
@@ -495,12 +543,85 @@ const helixCommandBindings: (options: Options) => {
 				selection: view.state.selection.asSingle(),
 			});
 		},
+		["Alt-,"](view) {
+			const sel = view.state.selection;
+
+			if (sel.ranges.length === 1) {
+				return true;
+			}
+
+			const ranges = sel.ranges.filter((_, i) => i !== sel.mainIndex);
+
+			view.dispatch({
+				selection: EditorSelection.create(
+					ranges,
+					Math.min(sel.mainIndex, ranges.length - 1),
+				),
+			});
+		},
+		["MacAlt-Comma"]: "Alt-,",
+		["Alt--"](view) {
+			const ranges = view.state.selection.ranges;
+
+			view.dispatch({
+				selection: EditorSelection.single(
+					ranges[0].from,
+					ranges[ranges.length - 1].to,
+				),
+			});
+		},
+		["MacAlt-Minus"]: "Alt--",
+		["Alt-_"](view) {
+			const sel = view.state.selection;
+			const merged: SelectionRange[] = [];
+
+			for (const range of sel.ranges) {
+				const prev = merged[merged.length - 1];
+
+				if (prev && range.from <= prev.to) {
+					merged[merged.length - 1] = EditorSelection.range(
+						prev.from,
+						Math.max(prev.to, range.to),
+					);
+				} else {
+					merged.push(EditorSelection.range(range.from, range.to));
+				}
+			}
+
+			view.dispatch({
+				selection: EditorSelection.create(
+					merged,
+					Math.min(sel.mainIndex, merged.length - 1),
+				),
+			});
+		},
+		["MacAltShift-Minus"]: "Alt-_",
+		["&"]: {
+			checkpoint: true,
+			command(view) {
+				alignSelections(view);
+			},
+		},
 		["("](view) {
 			rotateSelection(view, false);
 		},
 		[")"](view) {
 			rotateSelection(view, true);
 		},
+		["Alt-("]: {
+			checkpoint: true,
+			command(view) {
+				rotateSelectionContents(view, false);
+			},
+		},
+		["Alt-)"]: {
+			checkpoint: true,
+			command(view) {
+				rotateSelectionContents(view, true);
+			},
+		},
+		["MacAltShift-Digit9"]: "Alt-(",
+		["MacAltShift-Digit0"]: "Alt-)",
 		...countCommands,
 		[":"](view, mode) {
 			view.dispatch({
@@ -615,6 +736,71 @@ const helixCommandBindings: (options: Options) => {
 				}
 			},
 		},
+		["Alt-C"]: {
+			checkpoint: true,
+
+			command(view) {
+				const { state } = view;
+
+				const main = state.selection.main;
+
+				const currentLine = state.doc.lineAt(main.head);
+
+				if (currentLine.number <= 1) {
+					return false;
+				}
+
+				const col = countColumn(
+					currentLine.text,
+					state.tabSize,
+					main.head - currentLine.from,
+				);
+
+				const anchorCol = countColumn(
+					currentLine.text,
+					state.tabSize,
+					main.anchor - currentLine.from,
+				);
+
+				for (let lineNum = currentLine.number - 1; lineNum >= 1; lineNum--) {
+					const line = state.doc.line(lineNum);
+
+					const newHeadOff = findColumn(line.text, col, state.tabSize, true);
+
+					if (newHeadOff < 0) {
+						continue;
+					}
+
+					const newAnchorOff = findColumn(
+						line.text,
+						anchorCol,
+						state.tabSize,
+						true,
+					);
+
+					if (newAnchorOff < 0) {
+						continue;
+					}
+
+					const newHead = line.from + newHeadOff;
+
+					const newAnchor = line.from + newAnchorOff;
+
+					const range =
+						main.head < main.anchor
+							? EditorSelection.range(newHead, newAnchor)
+							: EditorSelection.range(newAnchor, newHead);
+
+					view.dispatch({
+						selection: state.selection.addRange(range, true),
+						userEvent: "select",
+					});
+
+					break;
+				}
+			},
+		},
+		["MacAltShift-KeyC"]: "Alt-C",
 		["c"]: {
 			checkpoint: "temp",
 			command(view) {
@@ -933,6 +1119,55 @@ const helixCommandBindings: (options: Options) => {
 
 			return true;
 		},
+		["X"](view) {
+			view.dispatch({
+				selection: mapSel(view.state.selection, (range) => {
+					const startLine = view.state.doc.lineAt(range.from);
+					let endLine = view.state.doc.lineAt(range.to);
+
+					if (!range.empty && range.to === endLine.from) {
+						endLine = view.state.doc.line(endLine.number - 1);
+					}
+
+					return EditorSelection.range(
+						startLine.from,
+						Math.min(
+							view.state.doc.length,
+							endLine.to + view.state.lineBreak.length,
+						),
+					);
+				}),
+			});
+		},
+		["Alt-x"](view) {
+			const { doc, lineBreak } = view.state;
+
+			view.dispatch({
+				selection: mapSel(view.state.selection, (range) => {
+					const startLine = doc.lineAt(range.from);
+					const endLine = doc.lineAt(range.to);
+
+					// line bounds are line starts (end of the previous line's
+					// newline); shrink both ends inward to them
+					let from = range.from;
+					if (from !== startLine.from) {
+						if (startLine.number >= doc.lines) return range;
+						from = startLine.to + lineBreak.length;
+					}
+
+					let to = range.to;
+					const atDocEnd = to === doc.length && endLine.to === doc.length;
+					if (to !== endLine.from && !atDocEnd) {
+						to = endLine.from;
+					}
+
+					if (to <= from) return range;
+
+					return EditorSelection.range(from, to);
+				}),
+			});
+		},
+		["MacAlt-KeyX"]: "Alt-x",
 		["n"](view, mode) {
 			const query = view.state.facet(searchFacet);
 
@@ -1147,6 +1382,23 @@ const helixCommandBindings: (options: Options) => {
 		},
 		["Alt-p"]: "Alt-ArrowLeft",
 		["MacAlt-KeyP"]: "Alt-p",
+		["Alt-a"](view) {
+			selectSyntaxFamily(view, false);
+		},
+		["MacAlt-KeyA"]: "Alt-a",
+		["Alt-I"](view) {
+			selectSyntaxFamily(view, true);
+		},
+		["Alt-Shift-ArrowDown"]: "Alt-I",
+		["MacAltShift-KeyI"]: "Alt-I",
+		["Alt-e"](view, mode) {
+			moveParentNodeBoundary(view, mode, true);
+		},
+		["MacAlt-KeyE"]: "Alt-e",
+		["Alt-b"](view, mode) {
+			moveParentNodeBoundary(view, mode, false);
+		},
+		["MacAlt-KeyB"]: "Alt-b",
 		["Ctrl-c"]: {
 			checkpoint: true,
 			command(view) {
@@ -1309,6 +1561,70 @@ const helixCommandBindings: (options: Options) => {
 				});
 			},
 		},
+		["Alt-J"]: {
+			checkpoint: true,
+			command(view) {
+				// like J, but select the inserted spaces
+				// FIXME: multiple
+				const selection = view.state.selection.main;
+
+				const { doc } = view.state;
+
+				const startLine = doc.lineAt(selection.from);
+
+				if (startLine.number >= doc.lines) {
+					return;
+				}
+
+				let endLine = doc.lineAt(selection.to);
+
+				if (endLine.number === startLine.number) {
+					endLine = doc.line(startLine.number + 1);
+				}
+
+				let content = "";
+				const spaceOffsets: number[] = [];
+
+				for (
+					let lineNo = startLine.number;
+					lineNo <= endLine.number;
+					lineNo++
+				) {
+					const lineContent =
+						lineNo === startLine.number
+							? startLine.text
+							: doc.line(lineNo).text.trimStart();
+
+					content += lineContent;
+
+					if (lineNo !== endLine.number) {
+						spaceOffsets.push(content.length);
+						content += " ";
+					}
+				}
+
+				const ranges = spaceOffsets.map((offset) =>
+					EditorSelection.range(
+						startLine.from + offset,
+						startLine.from + offset + 1,
+					),
+				);
+
+				if (ranges.length === 0) {
+					return;
+				}
+
+				view.dispatch({
+					changes: {
+						from: startLine.from,
+						to: endLine.to,
+						insert: content,
+					},
+					selection: EditorSelection.create(ranges, ranges.length - 1),
+				});
+			},
+		},
+		["MacAltShift-KeyJ"]: "Alt-J",
 		["["](view, mode) {
 			view.dispatch({
 				effects: overwriteMode(mode, { minor: MinorMode.LeftBracket }),

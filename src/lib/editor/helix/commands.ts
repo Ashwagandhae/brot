@@ -15,6 +15,7 @@ import {
 	type EditorState,
 	type SelectionRange,
 	type Text,
+	countColumn,
 	findClusterBreak,
 } from "@codemirror/state";
 import {
@@ -1693,6 +1694,139 @@ export function insertLine(view: ViewLike, below: boolean) {
 	const resetEffect = select ? MODE_EFF.SELECT : MODE_EFF.NORMAL;
 
 	view.dispatch({ changes, effects: resetEffect });
+}
+
+export function rotateSelectionContents(view: ViewLike, forward: boolean) {
+	const sel = view.state.selection;
+	if (sel.ranges.length < 2) return;
+
+	const texts = sel.ranges.map((range) =>
+		view.state.doc.sliceString(range.from, range.to),
+	);
+	const n = texts.length;
+	const rotated = forward
+		? [texts[n - 1], ...texts.slice(0, n - 1)]
+		: [...texts.slice(1), texts[0]];
+
+	const changes = sel.ranges.map((range, i) => ({
+		from: range.from,
+		to: range.to,
+		insert: rotated[i],
+	}));
+
+	// keep each selection over its (new) contents
+	let delta = 0;
+	const newRanges = sel.ranges.map((range, i) => {
+		const from = range.from + delta;
+		const to = from + rotated[i].length;
+		delta += rotated[i].length - (range.to - range.from);
+		return EditorSelection.range(from, to);
+	});
+
+	view.dispatch({
+		changes,
+		selection: EditorSelection.create(newRanges, sel.mainIndex),
+	});
+}
+
+export function alignSelections(view: ViewLike) {
+	const { state } = view;
+	const sel = state.selection;
+	if (sel.ranges.length < 2) return;
+
+	let maxCol = 0;
+	const cols = sel.ranges.map((range) => {
+		const line = state.doc.lineAt(range.from);
+		const col = countColumn(line.text, state.tabSize, range.from - line.from);
+		maxCol = Math.max(maxCol, col);
+		return col;
+	});
+
+	const changes = sel.ranges.flatMap((range, i) =>
+		cols[i] < maxCol
+			? [{ from: range.from, insert: " ".repeat(maxCol - cols[i]) }]
+			: [],
+	);
+	if (changes.length === 0) return;
+
+	const changeSet = state.changes(changes);
+	view.dispatch({
+		changes: changeSet,
+		selection: EditorSelection.create(
+			sel.ranges.map((range) =>
+				EditorSelection.range(
+					changeSet.mapPos(range.anchor, 1),
+					changeSet.mapPos(range.head, 1),
+				),
+			),
+			sel.mainIndex,
+		),
+	});
+}
+
+function coveringNode(state: EditorState, range: SelectionRange) {
+	let node: SyntaxNode | null = syntaxTree(state).resolveInner(range.from, 1);
+	while (node && !(node.from <= range.from && node.to >= range.to)) {
+		node = node.parent;
+	}
+	return node;
+}
+
+// select all siblings of the covering node, or all of its children
+export function selectSyntaxFamily(view: EditorView, children: boolean) {
+	const ranges: SelectionRange[] = [];
+
+	for (const range of view.state.selection.ranges) {
+		let node = coveringNode(view.state, range);
+		if (node && !children) {
+			node = node.parent;
+		}
+		if (node == null) continue;
+
+		for (let child = node.firstChild; child; child = child.nextSibling) {
+			// skip punctuation tokens like "(" and ","
+			if (!/\w/.test(child.name)) continue;
+			ranges.push(EditorSelection.range(child.from, child.to));
+		}
+	}
+
+	if (ranges.length === 0) return;
+
+	view.dispatch({
+		selection: EditorSelection.create(ranges, 0),
+		scrollIntoView: true,
+	});
+}
+
+export function moveParentNodeBoundary(
+	view: EditorView,
+	mode: NonInsertMode,
+	end: boolean,
+) {
+	const isNormal = mode.type === ModeType.Normal;
+
+	const newSel = mapSel(view.state.selection, (range) => {
+		let node = coveringNode(view.state, range)?.parent;
+		// if already at the boundary, go further up
+		while (node && (end ? node.to <= range.to : node.from >= range.from)) {
+			node = node.parent;
+		}
+		if (node == null) return range;
+
+		const target = end ? node.to : node.from;
+
+		return internalSelToCM(
+			isNormal
+				? EditorSelection.cursor(target)
+				: EditorSelection.range(range.anchor, target),
+			view.state.doc,
+		);
+	});
+
+	view.dispatch({
+		selection: newSel,
+		scrollIntoView: true,
+	});
 }
 
 export function rotateSelection(view: EditorView, forward: boolean) {

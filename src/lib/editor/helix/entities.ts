@@ -27,6 +27,7 @@ export const enum SearchMode {
 	Selection,
 	Keep,
 	Remove,
+	Split,
 }
 
 type Expecting = {

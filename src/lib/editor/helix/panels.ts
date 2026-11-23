@@ -203,6 +203,10 @@ export class CommandPanel implements Panel {
 				label = "remove:";
 				break;
 			}
+			case SearchMode.Split: {
+				label = "split:";
+				break;
+			}
 		}
 
 		this.showInput(input, label);
