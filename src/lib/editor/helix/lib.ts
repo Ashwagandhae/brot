@@ -117,6 +117,8 @@ import {
 	resetCount,
 	setFindMode,
 	surround,
+	surroundDelete,
+	surroundReplace,
 	withHelixSelection,
 	mapSel,
 	rotateSelection,
@@ -1386,6 +1388,50 @@ const helixCommandBindings: (options: Options) => {
 							minor: "s",
 							callback: surround,
 							metadata: view,
+						},
+					}),
+				});
+			},
+		},
+		["r"]: {
+			checkpoint: true,
+			command(view, mode) {
+				view.dispatch({
+					effects: modeEffect.of({
+						type: mode.type,
+						minor: MinorMode.Match,
+						expecting: {
+							minor: "r",
+							callback(view, from, _metadata) {
+								view.dispatch({
+									effects: modeEffect.of({
+										type: mode.type,
+										minor: MinorMode.Match,
+										expecting: {
+											minor: `r${from}`,
+											callback: surroundReplace,
+											metadata: from,
+										},
+									}),
+								});
+							},
+							metadata: undefined,
+						},
+					}),
+				});
+			},
+		},
+		["d"]: {
+			checkpoint: true,
+			command(view, mode) {
+				view.dispatch({
+					effects: modeEffect.of({
+						type: mode.type,
+						minor: MinorMode.Match,
+						expecting: {
+							minor: "d",
+							callback: surroundDelete,
+							metadata: undefined,
 						},
 					}),
 				});

@@ -1015,6 +1015,12 @@ export function extendToDelimiters(
 		case "W":
 			selectWORD(view);
 			return;
+		case "f":
+		case "t":
+		case "c":
+		case "a":
+			selectSyntaxObject(view, char, inclusive);
+			return;
 	}
 
 	const open = pair?.[0] ?? char;
@@ -1101,6 +1107,294 @@ export function extendToDelimiters(
 	view.dispatch({
 		selection: EditorSelection.create(ranges, view.state.selection.mainIndex),
 		effects: mode.type === ModeType.Normal ? MODE_EFF.NORMAL : MODE_EFF.SELECT,
+	});
+}
+
+type DelimRange = { from: number; to: number };
+type SurroundPair = { open: DelimRange; close: DelimRange };
+
+function scanBracketPair(
+	doc: string,
+	pos: number,
+	open: string,
+	close: string,
+): SurroundPair | null {
+	let depth = 0;
+	let openPos = -1;
+	for (let i = pos - 1; i >= 0; i--) {
+		const ch = doc[i];
+		if (ch === close) {
+			depth++;
+		} else if (ch === open) {
+			if (depth === 0) {
+				openPos = i;
+				break;
+			}
+			depth--;
+		}
+	}
+	if (openPos === -1) return null;
+
+	depth = 0;
+	let closePos = -1;
+	for (let i = pos; i < doc.length; i++) {
+		const ch = doc[i];
+		if (ch === open) {
+			depth++;
+		} else if (ch === close) {
+			if (depth === 0) {
+				closePos = i;
+				break;
+			}
+			depth--;
+		}
+	}
+	if (closePos === -1) return null;
+
+	return {
+		open: { from: openPos, to: openPos + 1 },
+		close: { from: closePos, to: closePos + 1 },
+	};
+}
+
+function scanQuotePair(
+	doc: string,
+	pos: number,
+	quote: string,
+): SurroundPair | null {
+	let openPos = -1;
+	for (let i = pos - 1; i >= 0; i--) {
+		if (doc[i] === quote) {
+			openPos = i;
+			break;
+		}
+	}
+	if (openPos === -1) return null;
+
+	let closePos = -1;
+	for (let i = pos; i < doc.length; i++) {
+		if (doc[i] === quote) {
+			closePos = i;
+			break;
+		}
+	}
+	if (closePos === -1) return null;
+
+	return {
+		open: { from: openPos, to: openPos + 1 },
+		close: { from: closePos, to: closePos + 1 },
+	};
+}
+
+function locateSurroundPair(
+	doc: string,
+	pos: number,
+	char: string,
+): SurroundPair | null {
+	if (char === "m") {
+		// closest surrounding pair of any kind: pick the innermost candidate
+		const candidates: SurroundPair[] = [];
+		for (const open of MATCHEABLESTARTS) {
+			const close = PAIRS[open][1];
+			const found = scanBracketPair(doc, pos, open, close);
+			if (found) candidates.push(found);
+		}
+		for (const quote of MATCHEABLEDUOS) {
+			const found = scanQuotePair(doc, pos, quote);
+			if (found) candidates.push(found);
+		}
+		if (candidates.length === 0) return null;
+		return candidates.reduce((best, cand) =>
+			cand.open.from > best.open.from ||
+			(cand.open.from === best.open.from && cand.close.to < best.close.to)
+				? cand
+				: best,
+		);
+	}
+
+	const pair = PAIRS[char];
+	if (pair && pair[0] !== pair[1]) {
+		return scanBracketPair(doc, pos, pair[0], pair[1]);
+	}
+	return scanQuotePair(doc, pos, char);
+}
+
+function dispatchSurroundChanges(
+	view: EditorView,
+	build: (
+		found: SurroundPair,
+	) => { from: number; to: number; insert?: string }[],
+	char: string,
+) {
+	const mode = view.state.field(modeField);
+	const doc = view.state.doc.toString();
+
+	const changes: { from: number; to: number; insert?: string }[] = [];
+	const seen = new Set<string>();
+	for (const range of view.state.selection.ranges) {
+		const found = locateSurroundPair(doc, range.from, char);
+		if (found == null) continue;
+		for (const change of build(found)) {
+			const key = `${change.from}-${change.to}`;
+			if (seen.has(key)) continue;
+			seen.add(key);
+			changes.push(change);
+		}
+	}
+
+	view.dispatch({
+		changes,
+		effects: mode.type === ModeType.Normal ? MODE_EFF.NORMAL : MODE_EFF.SELECT,
+	});
+}
+
+export function surroundDelete(view: EditorView, char: string) {
+	dispatchSurroundChanges(
+		view,
+		(found) => [
+			{ from: found.open.from, to: found.open.to },
+			{ from: found.close.from, to: found.close.to },
+		],
+		char,
+	);
+}
+
+export function surroundReplace(view: EditorView, to: string, from: string) {
+	const pair = PAIRS[to];
+	const newOpen = pair?.[0] ?? to;
+	const newClose = pair?.[1] ?? to;
+
+	dispatchSurroundChanges(
+		view,
+		(found) => [
+			{ from: found.open.from, to: found.open.to, insert: newOpen },
+			{ from: found.close.from, to: found.close.to, insert: newClose },
+		],
+		from,
+	);
+}
+
+const SYNTAX_OBJECT_RES: Record<string, RegExp> = {
+	f: /Function|Method|Closure|Lambda|Arrow|FuncDecl/,
+	t: /Class|Struct|Enum|Interface|Trait|Impl|TypeItem|TypeAlias|TypeDefinition|TypeDeclaration/,
+	c: /Comment/,
+};
+
+function locateArgument(
+	state: EditorState,
+	pos: number,
+	around: boolean,
+): DelimRange | null {
+	const tree = syntaxTree(state);
+	let node: SyntaxNode | null = tree.resolveInner(pos, 1);
+	while (
+		node &&
+		!/Arg(?:List|ument|s)|Param(?:List|eter|s)?\b/.test(node.name)
+	) {
+		node = node.parent;
+	}
+	if (node == null) return null;
+
+	const commas: number[] = [];
+	for (let child = node.firstChild; child; child = child.nextSibling) {
+		if (child.name === ",") commas.push(child.from);
+	}
+
+	let innerFrom = node.from;
+	let innerTo = node.to;
+	if (/[([{<]/.test(state.doc.sliceString(node.from, node.from + 1))) {
+		innerFrom = node.from + 1;
+	}
+	if (/[)\]}>]/.test(state.doc.sliceString(node.to - 1, node.to))) {
+		innerTo = node.to - 1;
+	}
+
+	const starts = [innerFrom, ...commas.map((comma) => comma + 1)];
+	const ends = [...commas, innerTo];
+
+	let idx = starts.length - 1;
+	for (let i = 0; i < starts.length; i++) {
+		if (pos >= starts[i] && pos <= ends[i]) {
+			idx = i;
+			break;
+		}
+	}
+
+	let from = starts[idx];
+	let to = ends[idx];
+
+	if (around) {
+		if (idx < commas.length) {
+			// include the following comma
+			to = commas[idx] + 1;
+		} else if (commas.length > 0) {
+			// last argument: include the preceding comma
+			from = commas[idx - 1];
+		}
+	} else {
+		const text = state.doc.sliceString(from, to);
+		from += text.length - text.trimStart().length;
+		to -= text.length - text.trimEnd().length;
+	}
+
+	return from <= to ? { from, to } : null;
+}
+
+export function selectSyntaxObject(
+	view: EditorView,
+	char: "f" | "t" | "c" | "a",
+	around: boolean,
+) {
+	const mode = view.state.field(modeField);
+	const state = view.state;
+	const tree = syntaxTree(state);
+
+	const newRanges = state.selection.ranges.map((range) => {
+		let result: DelimRange | null = null;
+
+		if (char === "a") {
+			result = locateArgument(state, range.from, around);
+		} else {
+			const re = SYNTAX_OBJECT_RES[char];
+			let node: SyntaxNode | null = tree.resolveInner(range.from, 1);
+			// skip container nodes like ClassBody so the walk reaches the
+			// full declaration (its body is still used for "inside")
+			while (node && (!re.test(node.name) || /Body$/.test(node.name))) {
+				node = node.parent;
+			}
+			if (node) {
+				if (around || char === "c") {
+					result = { from: node.from, to: node.to };
+				} else {
+					let body: SyntaxNode | null = null;
+					for (let child = node.firstChild; child; child = child.nextSibling) {
+						if (/Body|Block/.test(child.name)) body = child;
+					}
+					if (body) {
+						let from = body.from;
+						let to = body.to;
+						if (
+							state.doc.sliceString(from, from + 1) === "{" &&
+							state.doc.sliceString(to - 1, to) === "}"
+						) {
+							from++;
+							to--;
+						}
+						result = { from, to };
+					} else {
+						result = { from: node.from, to: node.to };
+					}
+				}
+			}
+		}
+
+		return result ? EditorSelection.range(result.from, result.to) : range;
+	});
+
+	view.dispatch({
+		selection: EditorSelection.create(newRanges, state.selection.mainIndex),
+		effects: mode.type === ModeType.Normal ? MODE_EFF.NORMAL : MODE_EFF.SELECT,
+		scrollIntoView: true,
 	});
 }
 
