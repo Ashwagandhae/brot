@@ -195,6 +195,14 @@ export class CommandPanel implements Panel {
 				label = "select:";
 				break;
 			}
+			case SearchMode.Keep: {
+				label = "keep:";
+				break;
+			}
+			case SearchMode.Remove: {
+				label = "remove:";
+				break;
+			}
 		}
 
 		this.showInput(input, label);

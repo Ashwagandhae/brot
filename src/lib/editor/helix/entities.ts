@@ -25,6 +25,8 @@ export const enum SearchMode {
 	Normal,
 	Global,
 	Selection,
+	Keep,
+	Remove,
 }
 
 type Expecting = {

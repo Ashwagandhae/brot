@@ -170,11 +170,56 @@ function startSearch(view: EditorView, mode: SearchMode) {
 				return;
 			}
 
-			if (!query?.valid && mode !== SearchMode.Selection) {
+			if (
+				!query?.valid &&
+				mode !== SearchMode.Selection &&
+				mode !== SearchMode.Keep &&
+				mode !== SearchMode.Remove
+			) {
 				return;
 			}
 
 			if (mode === SearchMode.Global) {
+				return;
+			}
+
+			if (mode === SearchMode.Keep || mode === SearchMode.Remove) {
+				if (!query.valid) {
+					if (!input) {
+						view.dispatch({
+							selection: initialSelection,
+						});
+					}
+					return;
+				}
+
+				const keep = mode === SearchMode.Keep;
+
+				const newRanges = initialSelection.ranges.filter((sel) => {
+					const hasMatch = !query!
+						.getCursor(view.state, sel.from, sel.to)
+						.next().done;
+
+					return hasMatch === keep;
+				});
+
+				// like helix, abort when no selections would remain
+				if (newRanges.length === 0) {
+					view.dispatch({
+						selection: initialSelection,
+					});
+					return;
+				}
+
+				const mainIndex = newRanges.indexOf(initialSelection.main);
+
+				view.dispatch({
+					selection: EditorSelection.create(
+						newRanges,
+						mainIndex >= 0 ? mainIndex : newRanges.length - 1,
+					),
+				});
+
 				return;
 			}
 
@@ -400,6 +445,17 @@ const helixCommandBindings: (options: Options) => {
 
 			panel.showSearchInput(SearchMode.Selection);
 		},
+		["K"](view) {
+			const panel = getCommandPanel(view);
+
+			panel.showSearchInput(SearchMode.Keep);
+		},
+		["Alt-K"](view) {
+			const panel = getCommandPanel(view);
+
+			panel.showSearchInput(SearchMode.Remove);
+		},
+		["MacAltShift-KeyK"]: "Alt-K",
 		["Alt-s"](view) {
 			const selections: SelectionRange[] = [];
 			const lines = new Set<number>();
@@ -1782,7 +1838,7 @@ function toCodemirrorKeymap(
 	}
 
 	const codemirrorKeybindings: KeyBinding[] = [];
-	const altKeybindings: { run: Command; key: string }[] = [];
+	const altKeybindings: { run: Command; key: string; shift: boolean }[] = [];
 
 	for (const key of allKeys) {
 		const insertCommand = getExplicitCommand(key, keybindings.insert) as
@@ -1853,9 +1909,19 @@ function toCodemirrorKeymap(
 			return result ?? true;
 		};
 
-		if (key.startsWith("MacAlt-")) {
+		if (key.startsWith("MacAltShift-")) {
+			altKeybindings.push({
+				key: key.replace("MacAltShift-", ""),
+				shift: true,
+				run: command,
+			});
+		} else if (key.startsWith("MacAlt-")) {
 			// macos doesn't work with alt, and codemirror provides no native way to deal with this
-			altKeybindings.push({ key: key.replace("MacAlt-", ""), run: command });
+			altKeybindings.push({
+				key: key.replace("MacAlt-", ""),
+				shift: false,
+				run: command,
+			});
 		} else {
 			codemirrorKeybindings.push({
 				key,
@@ -1868,14 +1934,18 @@ function toCodemirrorKeymap(
 		keybindings: codemirrorKeybindings,
 		altKeybindingsHandler: EditorView.domEventHandlers({
 			keydown(e, view) {
-				if (e.metaKey || e.ctrlKey || e.shiftKey) return;
+				if (e.metaKey || e.ctrlKey) return;
 
 				if (!e.altKey) return;
 				for (let keybind of altKeybindings) {
-					if (e.code == keybind.key) {
+					if (e.code == keybind.key && e.shiftKey == keybind.shift) {
 						keybind.run(view);
+						// prevent the macos alt-combo character (e.g. apple logo
+						// for alt-shift-k) from being typed into whatever ends up
+						// focused, such as a panel input the command just opened
+						e.preventDefault();
 						e.stopPropagation();
-						return;
+						return true;
 					}
 				}
 			},
