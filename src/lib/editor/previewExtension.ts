@@ -142,6 +142,7 @@ export class UpdateSourcePlugin {
 	update(update: ViewUpdate) {
 		if (!this.init) {
 			this.maybeInit(update.view);
+			return;
 		}
 		if (this.init) {
 			if (update.docChanged) {

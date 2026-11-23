@@ -19,7 +19,6 @@ export const previewLinter = linter(
 		) {
 			return previewState.statusMap.diags.flatMap((diag) => {
 				let { append, seperate } = seperateHints(diag.hints);
-				console.log("reloaded!");
 				let message =
 					append.length == 0
 						? diag.message
