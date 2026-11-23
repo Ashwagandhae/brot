@@ -46,7 +46,17 @@ export const theme = EditorView.theme(
 		"&.cm-focused .cm-cursor": {
 			borderLeftColor: "oklch(1 0 0)",
 		},
-		"&.cm-focused .cm-selectionBackground, ::selection": {
+		// mirror the base theme's exact selectors: its light/focused rules
+		// have 5-class specificity and would otherwise keep painting the
+		// selection layer in codemirror's default lavender
+		"& .cm-selectionBackground": {
+			background: "var(--hx-sel)",
+		},
+		"&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground":
+			{
+				background: "var(--hx-sel)",
+			},
+		"::selection": {
 			backgroundColor: "var(--hx-sel)",
 		},
 		// select mode (onedark-select: golds)
@@ -81,6 +91,12 @@ export const theme = EditorView.theme(
 		},
 		".cm-hx-block-cursor span.cm-hx-cursor-primary": {
 			background: "var(--hx-cursor-primary)",
+			color: "var(--hx-cursor-fg)",
+		},
+		// spans nested inside the anchor (heading text, syntax highlighting,
+		// links...) set their own color, which beats the inherited cursor
+		// foreground; force everything under the anchor to the cursor color
+		".cm-hx-block-cursor span.cm-hx-cursor span": {
 			color: "var(--hx-cursor-fg)",
 		},
 		".cm-hx-status-panel": {

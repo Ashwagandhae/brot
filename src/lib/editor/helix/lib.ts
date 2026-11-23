@@ -33,6 +33,7 @@ import {
 	EditorState,
 	type Extension,
 	Facet,
+	Prec,
 	countColumn,
 	findColumn,
 	type Range,
@@ -70,6 +71,7 @@ import {
 	expandSyntaxHistory,
 	historyEffect,
 	historyField,
+	lastModifiedField,
 	modeEffect,
 	modeField,
 	overwriteMode,
@@ -1375,6 +1377,32 @@ const helixCommandBindings: (options: Options) => {
 				scrollIntoView: true,
 			});
 		},
+		["."](view, mode) {
+			const isNormal = mode.type === ModeType.Normal;
+
+			const pos = view.state.field(lastModifiedField);
+
+			if (pos == null) {
+				view.dispatch({
+					effects: isNormal ? MODE_EFF.NORMAL : MODE_EFF.SELECT,
+				});
+				return;
+			}
+
+			const start = view.state.selection.ranges[0].from;
+			const target = Math.min(pos, view.state.doc.length);
+
+			view.dispatch({
+				selection: internalSelToCM(
+					isNormal
+						? EditorSelection.cursor(target)
+						: EditorSelection.range(start, target),
+					view.state.doc,
+				),
+				effects: isNormal ? MODE_EFF.NORMAL : MODE_EFF.SELECT,
+				scrollIntoView: true,
+			});
+		},
 		["h"]: cursorToLineStart,
 		["j"](view, mode) {
 			const isNormal = mode.type === ModeType.Normal;
@@ -2599,6 +2627,7 @@ export function helix(options: Options = {}): Extension {
 		helixKeymap(options),
 		modeField,
 		initialHistory ? historyField.init(() => initialHistory) : historyField,
+		lastModifiedField,
 		initialRegisters
 			? registersField.init(() => initialRegisters)
 			: registersField,
@@ -2631,16 +2660,25 @@ export function helix(options: Options = {}): Extension {
 						return [tr, { effects: syntaxHistoryEffect.of({ type: "reset" }) }];
 					},
 		),
-		EditorView.decorations.compute(["selection", "doc", modeField], (state) => {
-			if (
-				cursorShape === "bar" &&
-				state.field(modeField).type === ModeType.Insert
-			) {
-				return Decoration.set([]);
-			}
+		// highest precedence so the cursor/selection marks nest INSIDE other
+		// marks (heading text, syntax highlighting): the anchor span then
+		// inherits the font size of the text it sits on, so its box fits
+		// tall glyphs instead of staying at the base font size
+		Prec.highest(
+			EditorView.decorations.compute(
+				["selection", "doc", modeField],
+				(state) => {
+					if (
+						cursorShape === "bar" &&
+						state.field(modeField).type === ModeType.Insert
+					) {
+						return Decoration.set([]);
+					}
 
-			return drawCursorMark(state.selection, state.doc);
-		}),
+					return drawCursorMark(state.selection, state.doc);
+				},
+			),
+		),
 		modeUpdateListener,
 		showPanel.of(statusPanel),
 		showPanel.of(commandPanel),

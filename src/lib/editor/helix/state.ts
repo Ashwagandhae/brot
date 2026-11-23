@@ -412,6 +412,34 @@ export const historyField = StateField.define<History>({
 	},
 });
 
+// position of the last modification, for goto_last_modification (g.)
+export const lastModifiedField = StateField.define<number | null>({
+	create: () => null,
+
+	update(value, tr) {
+		if (!tr.docChanged) {
+			return value;
+		}
+
+		// undo/redo replace the whole document, which says nothing about
+		// where the modification actually happened; keep the old position
+		if (
+			tr.effects.some(
+				(effect) => effect.is(historyEffect) && effect.value.type === "move",
+			)
+		) {
+			return value == null ? null : tr.changes.mapPos(value);
+		}
+
+		let pos: number | null = null;
+		tr.changes.iterChanges((_fromA, _toA, fromB, toB) => {
+			// last char of the inserted text, or the deletion point
+			pos = Math.max(fromB, toB - 1);
+		});
+		return pos ?? value;
+	},
+});
+
 export const syntaxHistoryEffect = StateEffect.define<
 	| {
 			type: "add";

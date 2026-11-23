@@ -94,12 +94,15 @@ export const listTheme: Extension = EditorView.theme({
 		fontFamily: "var(--font-prop)",
 		fontSize: "var(--font-size)",
 	},
-	".cm-hx-cursor .cm-bullet-marker::before, .cm-hx-cursor .cm-enum-marker::before":
+	// the cursor mark nests INSIDE the marker span (it has the highest
+	// decoration precedence), so reveal the true text with :has(); the
+	// descendant selectors are kept for any remaining outer-cursor cases
+	".cm-hx-cursor .cm-bullet-marker::before, .cm-hx-cursor .cm-enum-marker::before, .cm-bullet-marker:has(.cm-hx-cursor)::before, .cm-enum-marker:has(.cm-hx-cursor)::before":
 		{
 			color: "transparent",
 		},
-	".cm-hx-cursor .cm-bullet-marker, .cm-hx-cursor .cm-enum-marker": {
-		color: "var(--text-cursor)",
+	".cm-hx-cursor .cm-bullet-marker, .cm-hx-cursor .cm-enum-marker, .cm-bullet-marker:has(.cm-hx-cursor), .cm-enum-marker:has(.cm-hx-cursor)": {
+		color: "var(--hx-cursor-fg, var(--text-cursor))",
 	},
 });
 export const listPlugin: Extension = ViewPlugin.fromClass(
