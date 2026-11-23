@@ -9,7 +9,7 @@ import {
 	type FacetReader,
 	type Text,
 } from "@codemirror/state";
-import type { TypableCommand } from "./lib";
+import type { CommandPanelMessage, TypableCommand } from "./lib";
 import {
 	modeStatus,
 	readRegister,
@@ -83,11 +83,6 @@ export const panelTheme = {
 			background: "#777",
 		},
 	}),
-};
-
-export type CommandPanelMessage = {
-	message: string;
-	error?: boolean;
 };
 
 export class CommandPanel implements Panel {
@@ -185,10 +180,24 @@ export class CommandPanel implements Panel {
 	showSearchInput(mode = SearchMode.Normal) {
 		const input = this.searchInput(mode);
 
-		this.showInput(
-			input,
-			mode === SearchMode.Global ? "global-search:" : "search:",
-		);
+		let label: string;
+
+		switch (mode) {
+			case SearchMode.Normal: {
+				label = "search:";
+				break;
+			}
+			case SearchMode.Global: {
+				label = "global-search:";
+				break;
+			}
+			case SearchMode.Selection: {
+				label = "select:";
+				break;
+			}
+		}
+
+		this.showInput(input, label);
 	}
 
 	showCommandInput() {

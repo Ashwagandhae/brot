@@ -136,7 +136,7 @@ export async function readRegister(
 
 			const copied = isTauri()
 				? await readText()
-				: await navigator.clipboard.readText();
+				: await navigator.clipboard?.readText();
 
 			if (yanked?.map((yank) => yank.toString()).join("\n") === copied) {
 				callback(yanked);
@@ -225,7 +225,7 @@ export const registersField = StateField.define<
 					}
 					case "+": {
 						navigator.clipboard
-							.writeText(
+							?.writeText(
 								// FIXME: proper line ending?
 								value.map((yank) => yank.toString()).join("\n"),
 							)

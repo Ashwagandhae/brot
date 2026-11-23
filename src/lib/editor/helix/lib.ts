@@ -89,13 +89,7 @@ import {
 	readSyncRegister,
 	defaultYankRegister,
 } from "./state";
-import {
-	CommandPanel,
-	type CommandPanelMessage,
-	panelStyles,
-	panelTheme,
-	statusPanel,
-} from "./panels";
+import { CommandPanel, panelStyles, panelTheme, statusPanel } from "./panels";
 import {
 	MODE_EFF,
 	type ViewProxy,
@@ -1414,10 +1408,7 @@ const helixCommandBindings: (options: Options) => {
 
 				if (!isNormal) {
 					const bracketCursor = bracketSelection.from;
-					const internal = cmSelToInternal(
-						view.state.selection.main,
-						view.state.doc,
-					);
+					const internal = cmSelToInternal(view.state.selection.main, view);
 
 					selection = internalSelToCM(
 						EditorSelection.range(internal.anchor, bracketCursor),
@@ -2010,6 +2001,11 @@ type ExternalCommand =
 
 type ExternalActionHandler = () => CommandPanelMessage | void;
 
+export type CommandPanelMessage = {
+	message: string;
+	error?: boolean;
+};
+
 type ExternalCommandsDefinition = Partial<
 	Record<ExternalCommand, ExternalActionHandler>
 > & {
@@ -2480,13 +2476,7 @@ export function helix(options: Options = {}): Extension {
 		ViewPlugin.define((view) => {
 			view.scrollDOM.classList.add("cm-hx-block-cursor");
 
-			if (view.state.doc.length !== 0) {
-				setTimeout(() => {
-					view.dispatch({
-						selection: EditorSelection.range(1, 0),
-					});
-				});
-			}
+			fixInitialSelection(view);
 
 			return {
 				update(update) {
@@ -2548,6 +2538,13 @@ export function helix(options: Options = {}): Extension {
 				help: "Yank main selection into system clipboard",
 				handler(view) {
 					const selection = view.state.selection.main;
+
+					if (!navigator.clipboard) {
+						return {
+							message: "Unable to yank to system clipboard",
+							error: true,
+						};
+					}
 
 					navigator.clipboard
 						.writeText(
@@ -2723,6 +2720,38 @@ function resetScroll(view: EditorView, effect: StateEffect<any>) {
 			view.dispatch({ effects: effect });
 		}),
 	);
+}
+
+function fixInitialSelection(view: EditorView) {
+	if (view.state.doc.length === 0) {
+		return;
+	}
+
+	const empty = view.state.selection.ranges.some((range) => range.empty);
+
+	if (!empty) {
+		return;
+	}
+
+	setTimeout(() => {
+		const empty = view.state.selection.ranges.some((range) => range.empty);
+
+		if (!empty) {
+			return;
+		}
+
+		const ranges = view.state.selection.ranges.map((range) => {
+			if (!range.empty) {
+				return range;
+			}
+
+			return internalSelToCM(range, view.state.doc);
+		});
+
+		view.dispatch({
+			selection: EditorSelection.create(ranges, view.state.selection.mainIndex),
+		});
+	});
 }
 
 function escapeRegex(text: string) {
