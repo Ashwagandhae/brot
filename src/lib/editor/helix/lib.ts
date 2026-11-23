@@ -1805,11 +1805,20 @@ function toCodemirrorKeymap(
 		} else {
 			const temp = def.checkpoint === "temp";
 
+			// one command invocation = one undo checkpoint, even when the
+			// command dispatches several transactions (like removeText)
+			let committed = false;
+
 			return def.command(
 				{
 					original: view,
 					dispatch(...args: any[]) {
-						view.dispatch(commitToHistory(view, temp), ...args);
+						if (committed) {
+							view.dispatch(...args);
+						} else {
+							committed = true;
+							view.dispatch(commitToHistory(view, temp), ...args);
+						}
 					},
 					get state() {
 						return view.state;
