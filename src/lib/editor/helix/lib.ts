@@ -1963,42 +1963,89 @@ function toCodemirrorKeymap(
 }
 
 class EndLineCursor extends WidgetType {
+	constructor(private primary = false) {
+		super();
+	}
+
+	eq(other: EndLineCursor) {
+		return other.primary === this.primary;
+	}
+
 	toDOM(): HTMLElement {
 		const span = document.createElement("span");
 		span.classList.add("cm-hx-cursor");
 		span.classList.add("cm-hx-cursor-endline");
+		if (this.primary) {
+			span.classList.add("cm-hx-cursor-primary");
+		}
 		span.textContent = " ";
 		return span;
 	}
 }
 
 const cursorMark = Decoration.mark({ class: "cm-hx-cursor" });
+const cursorMarkPrimary = Decoration.mark({
+	class: "cm-hx-cursor cm-hx-cursor-primary",
+});
 const endlineCursorWidget = Decoration.widget({
 	widget: new EndLineCursor(),
 	side: 1,
 });
+const endlineCursorPrimaryWidget = Decoration.widget({
+	widget: new EndLineCursor(true),
+	side: 1,
+});
+const selectionMark = Decoration.mark({ class: "cm-hx-selection" });
+const selectionMarkPrimary = Decoration.mark({
+	class: "cm-hx-selection cm-hx-selection-primary",
+});
 
 function drawCursorMark(selection: EditorSelection, doc: Text) {
-	const headSelections = selection.ranges.map((range) =>
-		internalSelToCM(
-			EditorSelection.cursor(cmSelToInternal(range, doc).head),
-			doc,
-		),
-	);
-
 	const decorations: Range<Decoration>[] = [];
 
-	for (const headSel of headSelections) {
+	selection.ranges.forEach((range, i) => {
+		const primary = i === selection.mainIndex;
+
+		const headSel = internalSelToCM(
+			EditorSelection.cursor(cmSelToInternal(range, doc).head),
+			doc,
+		);
+
+		const cursorFrom = Math.min(headSel.head, headSel.anchor);
+		const cursorTo = Math.max(headSel.head, headSel.anchor);
+
+		// only draw a selection background where the range extends beyond
+		// the cursor cell itself: a mark identical to the cursor mark can
+		// end up nested inside it and paint over the cursor color
+		if (!range.empty && !(range.from === cursorFrom && range.to === cursorTo)) {
+			decorations.push(
+				(primary ? selectionMarkPrimary : selectionMark).range(
+					range.from,
+					range.to,
+				),
+			);
+		}
+
 		const line = doc.lineAt(headSel.head);
 
 		if (headSel.from === doc.length || line.to === headSel.from) {
-			decorations.push(endlineCursorWidget.range(headSel.from, headSel.from));
+			decorations.push(
+				(primary ? endlineCursorPrimaryWidget : endlineCursorWidget).range(
+					headSel.from,
+					headSel.from,
+				),
+			);
 		} else {
-			decorations.push(cursorMark.range(headSel.head, headSel.anchor));
+			decorations.push(
+				(primary ? cursorMarkPrimary : cursorMark).range(
+					headSel.head,
+					headSel.anchor,
+				),
+			);
 		}
-	}
+	});
 
-	return Decoration.set(decorations);
+	return Decoration.set(decorations, true);
 }
 
 function letThrough(tr: Transaction) {
@@ -2600,6 +2647,10 @@ export function helix(options: Options = {}): Extension {
 		syntaxHistoryField,
 		ViewPlugin.define((view) => {
 			view.scrollDOM.classList.add("cm-hx-block-cursor");
+			view.scrollDOM.classList.toggle(
+				"cm-hx-select",
+				view.state.field(modeField).type === ModeType.Select,
+			);
 
 			fixInitialSelection(view);
 
@@ -2627,6 +2678,13 @@ export function helix(options: Options = {}): Extension {
 						view.scrollDOM.classList.toggle(
 							"cm-hx-block-cursor",
 							mode.type !== ModeType.Insert,
+						);
+					}
+
+					if (modeChanged) {
+						view.scrollDOM.classList.toggle(
+							"cm-hx-select",
+							mode.type === ModeType.Select,
 						);
 					}
 				},

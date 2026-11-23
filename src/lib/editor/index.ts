@@ -3,13 +3,23 @@ import {
 	foldGutter,
 	syntaxHighlighting,
 } from "@codemirror/language";
-import { EditorSelection, type StateCommand } from "@codemirror/state";
+import {
+	EditorSelection,
+	findClusterBreak,
+	type StateCommand,
+} from "@codemirror/state";
 import {
 	history,
 	insertNewlineAndIndent,
 	insertNewlineKeepIndent,
 } from "@codemirror/commands";
-import { highlightSpecialChars, drawSelection, keymap } from "@codemirror/view";
+import {
+	highlightSpecialChars,
+	drawSelection,
+	keymap,
+	layer,
+	RectangleMarker,
+} from "@codemirror/view";
 import { Prec, EditorState, type Extension } from "@codemirror/state";
 import { EditorView } from "codemirror";
 import { dynamicHeadingSizes, dynamicHeadingTheme } from "./heading";
@@ -70,6 +80,40 @@ export async function typstishLivePreview(
 	const res = [
 		highlightSpecialChars(),
 		history(),
+		// repaints the primary selection's rectangles (including the area
+		// past line ends on multi-line selections) in the primary color;
+		// must be registered before drawSelection so it paints above the
+		// native selection layer, which draws every range alike
+		layer({
+			above: false,
+			class: "cm-hx-primary-selection-layer",
+			markers(view) {
+				const main = view.state.selection.main;
+				if (main.empty) return [];
+				// a 1-character range is just the normal-mode anchor, not a
+				// real selection; painting the full-height rect behind it
+				// makes the anchor look selection-colored on tall lines
+				const line = view.state.doc.lineAt(main.from);
+				const nextBreak =
+					main.from < line.to
+						? line.from + findClusterBreak(line.text, main.from - line.from)
+						: main.from + 1;
+				if (main.to <= nextBreak) return [];
+				return RectangleMarker.forRange(
+					view,
+					"cm-hx-selection-primary-rect",
+					main,
+				);
+			},
+			update(update) {
+				return (
+					update.docChanged ||
+					update.selectionSet ||
+					update.viewportChanged ||
+					update.geometryChanged
+				);
+			},
+		}),
 		drawSelection(),
 		await typst(),
 		EditorView.lineWrapping,

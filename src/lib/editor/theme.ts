@@ -19,6 +19,13 @@ export const theme = EditorView.theme(
 			"--highlight-color": "oklch(0.3 0.15 110)",
 			"--line-color": "oklch(0.6 0 0)",
 			"--pad": "4px",
+			// anchor/selection colors matching ~/.config/helix themes
+			// (onedark-normal: blues)
+			"--hx-cursor-fg": "#282C34",
+			"--hx-cursor": "#7489CF",
+			"--hx-cursor-primary": "#A5BAF5",
+			"--hx-sel": "#353C4D",
+			"--hx-sel-primary": "#3E4A66",
 			color: "var(--text)",
 			height: "auto",
 			margin: "auto",
@@ -40,18 +47,41 @@ export const theme = EditorView.theme(
 			borderLeftColor: "oklch(1 0 0)",
 		},
 		"&.cm-focused .cm-selectionBackground, ::selection": {
-			backgroundColor: "oklch(1 0 0)",
+			backgroundColor: "var(--hx-sel)",
+		},
+		// select mode (onedark-select: golds)
+		".cm-hx-select": {
+			"--hx-cursor": "#C79B57",
+			"--hx-cursor-primary": "#EFC283",
+			"--hx-sel": "#453E2E",
+			"--hx-sel-primary": "#5A4B32",
+		},
+		".cm-hx-selection": {
+			backgroundColor: "var(--hx-sel)",
+		},
+		".cm-hx-selection-primary": {
+			backgroundColor: "var(--hx-sel-primary)",
+		},
+		"&.cm-focused .cm-hx-selection-primary-rect": {
+			background: "var(--hx-sel-primary)",
 		},
 		".cm-gutters": {
 			color: "oklch(0.8 0 0)",
 			borderRight: "1px solid #333",
 		},
 		".cm-hx-block-cursor .cm-hx-cursor": {
-			background: "var(--text)",
+			background: "var(--hx-cursor)",
 		},
 		".cm-hx-block-cursor span.cm-hx-cursor ": {
-			background: "var(--text)",
-			color: "var(--text-cursor)",
+			background: "var(--hx-cursor)",
+			color: "var(--hx-cursor-fg)",
+		},
+		".cm-hx-block-cursor .cm-hx-cursor-primary": {
+			background: "var(--hx-cursor-primary)",
+		},
+		".cm-hx-block-cursor span.cm-hx-cursor-primary": {
+			background: "var(--hx-cursor-primary)",
+			color: "var(--hx-cursor-fg)",
 		},
 		".cm-hx-status-panel": {
 			display: "none",
