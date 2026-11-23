@@ -35,7 +35,6 @@ export const previewLinter = linter(
 			return prevField !== nextField;
 		},
 		delay: 100,
-		autoPanel: true,
 	},
 );
 // seperates typst diagnostic hints into those that should be seperate
