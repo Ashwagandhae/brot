@@ -14,6 +14,7 @@ use window_state::update_window_state;
 
 use crate::message::ServerResult;
 
+pub mod clipboard;
 pub mod extract_typst;
 pub mod message;
 pub mod missed_events;

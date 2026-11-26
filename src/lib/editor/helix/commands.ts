@@ -29,7 +29,7 @@ import type { SyntaxNode } from "@lezer/common";
 import { cursorLineStart, selectLineStart } from "@codemirror/commands";
 import { SearchQuery } from "@codemirror/search";
 
-type ViewLike = {
+export type ViewLike = {
 	state: EditorState;
 	dispatch: EditorView["dispatch"];
 };

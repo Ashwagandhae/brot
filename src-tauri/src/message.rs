@@ -100,6 +100,7 @@ pub enum ClientMessage {
         change: SourceChange,
         editor_view_id: String,
     },
+    GetClipboardHtml,
     #[serde(rename_all = "camelCase")]
     PreviewerSelectionHtml {
         editor_view_id: String,
@@ -134,6 +135,7 @@ pub enum ServerMessage {
     GetActions(Actions),
     GetTagConfigs(HashMap<String, TagConfig>),
     Refresh,
+    GetClipboardHtml(Option<String>),
     PreviewerUpdateSource(PreviewerResult),
     PreviewerSelectionHtml(SelectionHtmlResult),
     PreviewerCloseEditorView,
@@ -238,6 +240,9 @@ pub async fn handle_message(message: ClientMessage, state: &AppState) -> Result<
             let res = previewer.update_source(change, editor_view_id);
             Ok(ServerMessage::PreviewerUpdateSource(res))
         }
+        GetClipboardHtml => Ok(ServerMessage::GetClipboardHtml(
+            crate::clipboard::read_clipboard_html(),
+        )),
         PreviewerSelectionHtml {
             editor_view_id,
             replace,

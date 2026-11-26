@@ -42,6 +42,7 @@ import {
 	copySelectionMarkdown,
 	copySelectionRich,
 } from "./copySelection";
+import { pasteHtml, pasteMarkdown, pasteRich } from "./pasteSelection";
 import { syntaxNodeFoldService } from "./fold";
 import { helix } from "./helix/lib";
 import { commands, type TypableCommand } from "./helix/lib";
@@ -104,6 +105,11 @@ export async function typstishLivePreview(
 						rich: copySelectionRich,
 						html: copySelectionHtml,
 						markdown: copySelectionMarkdown,
+					},
+					pasteSelection: {
+						rich: pasteRich,
+						html: pasteHtml,
+						markdown: pasteMarkdown,
 					},
 				}),
 				commands.of(options.commands ?? []),

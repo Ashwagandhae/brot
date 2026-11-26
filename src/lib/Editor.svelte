@@ -20,6 +20,11 @@
     copySelectionRich as copySelectionRichCmd,
     copySelectionMarkdown as copySelectionMarkdownCmd,
   } from "./editor/copySelection";
+  import {
+    pasteRich as pasteRichCmd,
+    pasteHtml as pasteHtmlCmd,
+    pasteMarkdown as pasteMarkdownCmd,
+  } from "./editor/pasteSelection";
   import { Transaction } from "@codemirror/state";
 
   let {
@@ -106,6 +111,18 @@
       copySelectionMarkdown() {
         if (view == null) return;
         copySelectionMarkdownCmd(view);
+      },
+      pasteRich() {
+        if (view == null) return;
+        pasteRichCmd(view);
+      },
+      pasteHtml() {
+        if (view == null) return;
+        pasteHtmlCmd(view);
+      },
+      pasteMarkdown() {
+        if (view == null) return;
+        pasteMarkdownCmd(view);
       },
     });
   }

@@ -94,6 +94,7 @@ import {
 import { CommandPanel, panelStyles, panelTheme, statusPanel } from "./panels";
 import {
 	MODE_EFF,
+	type ViewLike,
 	type ViewProxy,
 	rangeIsAtomic,
 	changeCase,
@@ -1964,6 +1965,38 @@ const helixCommandBindings: (options: Options) => {
 					mode.type === ModeType.Normal ? MODE_EFF.NORMAL : MODE_EFF.SELECT,
 			});
 		},
+		// uppercase = paste the converse direction; the handlers insert
+		// asynchronously through the checkpoint proxy for one undo step
+		["Y"]: {
+			checkpoint: true,
+			command(view, mode) {
+				view.dispatch({
+					effects:
+						mode.type === ModeType.Normal ? MODE_EFF.NORMAL : MODE_EFF.SELECT,
+				});
+				options.pasteSelection?.rich?.(view);
+			},
+		},
+		["H"]: {
+			checkpoint: true,
+			command(view, mode) {
+				view.dispatch({
+					effects:
+						mode.type === ModeType.Normal ? MODE_EFF.NORMAL : MODE_EFF.SELECT,
+				});
+				options.pasteSelection?.html?.(view);
+			},
+		},
+		["M"]: {
+			checkpoint: true,
+			command(view, mode) {
+				view.dispatch({
+					effects:
+						mode.type === ModeType.Normal ? MODE_EFF.NORMAL : MODE_EFF.SELECT,
+				});
+				options.pasteSelection?.markdown?.(view);
+			},
+		},
 	},
 	space: {
 		["y"](view, mode) {
@@ -2726,6 +2759,11 @@ const exportedResetMode: StateEffect<any> = MODE_EFF.NORMAL;
  */
 export { exportedResetMode as resetMode };
 
+// outside modules must enter the helix package through this module: its
+// import order resolves the lib/state/commands cycle, while importing
+// ./commands directly evaluates state's fields mid-cycle (TDZ errors)
+export { paste, type ViewLike } from "./commands";
+
 /**
  * A command that can be typed in command mode `:`.
  */
@@ -2786,6 +2824,18 @@ export interface Options {
 		rich?: (view: EditorView) => void;
 		html?: (view: EditorView) => void;
 		markdown?: (view: EditorView) => void;
+	};
+
+	/**
+	 * Handlers for pasting in the `Y` copy minor mode: `Y Y` converts the
+	 * clipboard's rich content, `Y H` its text as HTML, `Y M` its text as
+	 * markdown. Handlers receive the checkpoint view proxy, so the whole
+	 * paste is one undo step.
+	 */
+	pasteSelection?: {
+		rich?: (view: ViewLike) => void;
+		html?: (view: ViewLike) => void;
+		markdown?: (view: ViewLike) => void;
 	};
 }
 
