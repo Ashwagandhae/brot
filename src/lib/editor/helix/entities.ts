@@ -19,6 +19,7 @@ export const enum MinorMode {
 	LeftBracket = 7,
 	RightBracket = 8,
 	View,
+	Copy,
 }
 
 export const enum SearchMode {

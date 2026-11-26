@@ -8,6 +8,7 @@ use world::SimpleWorld;
 
 use typst_html::HtmlDocument;
 
+pub mod extract;
 pub mod html_node;
 pub mod span_index;
 pub mod utf16;
@@ -52,6 +53,13 @@ pub enum Severity {
 #[serde(tag = "type")]
 pub enum PreviewerResult {
     Ok { value: SpanIndex },
+    Err { err: UpdateSourceError },
+}
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(tag = "type")]
+pub enum SelectionHtmlResult {
+    Ok { value: String },
     Err { err: UpdateSourceError },
 }
 impl Previewer {
@@ -105,34 +113,75 @@ impl Previewer {
             }
         }
         let Warned { output, .. } = typst::compile::<HtmlDocument>(world);
-        let text = world.main_source().text();
-        let document = output.map_err(|diags| UpdateSourceError::CompileFailure {
-            diags: diags
-                .iter()
-                .filter_map(|diag| {
-                    Some(Diagnostic {
-                        range: to_utf16_range(&text, &world.range(diag.span)?)?,
-                        message: diag.message.to_string(),
-                        severity: match diag.severity {
-                            typst::diag::Severity::Error => Severity::Error,
-                            typst::diag::Severity::Warning => Severity::Warning,
-                        },
-                        hints: diag
-                            .hints
-                            .iter()
-                            .map(|hint| {
-                                (
-                                    hint.v.to_string(),
-                                    world
-                                        .range(diag.span)
-                                        .and_then(|range| to_utf16_range(&text, &range)),
-                                )
-                            })
-                            .collect(),
-                    })
-                })
-                .collect(),
-        })?;
+        let document = output.map_err(|diags| compile_failure(world, &diags))?;
         Ok(SpanIndex::new(&world, &document))
+    }
+    pub fn selection_html(
+        &mut self,
+        editor_view_id: String,
+        replace: Option<String>,
+        range: Range<Utf16Index>,
+    ) -> SelectionHtmlResult {
+        match self.selection_html_res(editor_view_id, replace, range) {
+            Ok(value) => SelectionHtmlResult::Ok { value },
+            Err(err) => {
+                println!("got err, {:?}", err);
+                SelectionHtmlResult::Err { err }
+            }
+        }
+    }
+    fn selection_html_res(
+        &mut self,
+        editor_view_id: String,
+        replace: Option<String>,
+        range: Range<Utf16Index>,
+    ) -> Result<String, UpdateSourceError> {
+        let world = self
+            .worlds
+            .entry(editor_view_id)
+            .or_insert(SimpleWorld::new());
+
+        if let Some(new_source) = replace {
+            world.main_source_mut().replace(&new_source);
+        }
+
+        let Warned { output, .. } = typst::compile::<HtmlDocument>(world);
+        let document = output.map_err(|diags| compile_failure(world, &diags))?;
+
+        let selection =
+            to_utf8_range(world.main_source().text(), &range).expect("invalid range");
+        extract::extract_selection(world, &document, selection)
+            .map_err(|diags| compile_failure(world, &diags))
+    }
+}
+
+fn compile_failure(world: &SimpleWorld, diags: &[typst::diag::SourceDiagnostic]) -> UpdateSourceError {
+    let text = world.main_source().text();
+    UpdateSourceError::CompileFailure {
+        diags: diags
+            .iter()
+            .filter_map(|diag| {
+                Some(Diagnostic {
+                    range: to_utf16_range(&text, &world.range(diag.span)?)?,
+                    message: diag.message.to_string(),
+                    severity: match diag.severity {
+                        typst::diag::Severity::Error => Severity::Error,
+                        typst::diag::Severity::Warning => Severity::Warning,
+                    },
+                    hints: diag
+                        .hints
+                        .iter()
+                        .map(|hint| {
+                            (
+                                hint.v.to_string(),
+                                world
+                                    .range(diag.span)
+                                    .and_then(|range| to_utf16_range(&text, &range)),
+                            )
+                        })
+                        .collect(),
+                })
+            })
+            .collect(),
     }
 }

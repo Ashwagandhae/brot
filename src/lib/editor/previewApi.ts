@@ -1,5 +1,6 @@
 import type { SourceChange } from "../../../src-tauri/bindings/SourceChange";
 import type { PreviewerResult } from "../../../src-tauri/bindings/PreviewerResult";
+import type { SelectionHtmlResult } from "../../../src-tauri/bindings/SelectionHtmlResult";
 import { msg } from "$lib/message";
 
 export class PreviewerApi {
@@ -18,6 +19,20 @@ export class PreviewerApi {
 			msg("previewerUpdateSource", {
 				change,
 				editorViewId: this.editorViewId,
+			}),
+		);
+	}
+	async selectionHtml(
+		range: { start: number; end: number },
+		replace?: string,
+	): Promise<SelectionHtmlResult> {
+		// goes through the same queue as updateSource, so every pending edit
+		// lands before the extraction and the range refers to the synced doc
+		return await this.enqueue(() =>
+			msg("previewerSelectionHtml", {
+				editorViewId: this.editorViewId,
+				replace: replace ?? null,
+				range,
 			}),
 		);
 	}

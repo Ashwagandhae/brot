@@ -106,6 +106,8 @@ function minorModeStr(minor: MinorMode) {
 			return "]";
 		case MinorMode.View:
 			return "z";
+		case MinorMode.Copy:
+			return "Y";
 		default: {
 			if (process.env.NODE_ENV === "development") {
 				throw new Error("Unexpected mode");

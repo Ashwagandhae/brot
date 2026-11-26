@@ -9,6 +9,7 @@ import {
 import { PreviewerApi } from "./previewApi";
 import type { SourceChange } from "../../../src-tauri/bindings/SourceChange";
 import type { Diagnostic } from "../../../src-tauri/bindings/Diagnostic";
+import type { SelectionHtmlResult } from "../../../src-tauri/bindings/SelectionHtmlResult";
 import { getPreviewAreas } from "./previewArea";
 
 export type PreviewerResultEffect = {
@@ -172,6 +173,26 @@ export function updateSource(
 		const result = await api.updateSource(change);
 		view.dispatch({ effects: previewerResultEffect.of({ version, result }) });
 	})();
+}
+
+/**
+ * Renders the main selection as HTML via the previewer.
+ *
+ * The previewer is created lazily (only once preview areas are visible), so
+ * when the edit stream isn't running yet the full document travels with the
+ * request. `init` is deliberately not flipped: a one-off extraction should
+ * not start compile-per-keystroke for a document with no visible previews.
+ * A stale backend world is harmless, because real init always sends a full
+ * Replace.
+ */
+export async function selectionToHtml(
+	view: EditorView,
+): Promise<SelectionHtmlResult | null> {
+	const plugin = view.plugin(updateSourcePlugin);
+	if (plugin == null) return null;
+	const sel = view.state.selection.main;
+	const replace = plugin.init ? undefined : view.state.doc.toString();
+	return await plugin.api.selectionHtml({ start: sel.from, end: sel.to }, replace);
 }
 
 export function getHtmlFromCache(

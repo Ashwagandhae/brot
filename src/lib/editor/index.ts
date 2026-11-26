@@ -37,6 +37,7 @@ import {
 import { closeBrackets } from "@codemirror/autocomplete";
 import { theme } from "./theme";
 import { diagnosticCursorTooltip, previewLinter } from "./previewLinter";
+import { copySelectionHtml, copySelectionRich } from "./copySelection";
 import { syntaxNodeFoldService } from "./fold";
 import { helix } from "./helix/lib";
 import { commands, type TypableCommand } from "./helix/lib";
@@ -95,6 +96,10 @@ export async function typstishLivePreview(
 					config: { "editor.cursor-shape.insert": "bar" },
 					drawSelection: false,
 					linkHandler: options.linkHandler,
+					copySelection: {
+						rich: copySelectionRich,
+						html: copySelectionHtml,
+					},
 				}),
 				commands.of(options.commands ?? []),
 			]),

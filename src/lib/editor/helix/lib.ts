@@ -401,6 +401,7 @@ const helixCommandBindings: (options: Options) => {
 	match: Record<string, CommandDef<NonInsertMode>>;
 	space: Record<string, CommandDef<NonInsertMode>>;
 	view: Record<string, CommandDef<NonInsertMode>>;
+	copy: Record<string, CommandDef<NonInsertMode>>;
 	leftBracket: Record<string, CommandDef<NonInsertMode>>;
 	rightBracket: Record<string, CommandDef<NonInsertMode>>;
 } = (options: Options) => ({
@@ -952,6 +953,11 @@ const helixCommandBindings: (options: Options) => {
 		["z"](view, mode) {
 			view.dispatch({
 				effects: overwriteMode(mode, { minor: MinorMode.View }),
+			});
+		},
+		["Y"](view, mode) {
+			view.dispatch({
+				effects: overwriteMode(mode, { minor: MinorMode.Copy }),
 			});
 		},
 		["i"]: {
@@ -1936,6 +1942,22 @@ const helixCommandBindings: (options: Options) => {
 			});
 		},
 	},
+	copy: {
+		["y"](view, mode) {
+			options.copySelection?.rich?.(view);
+			view.dispatch({
+				effects:
+					mode.type === ModeType.Normal ? MODE_EFF.NORMAL : MODE_EFF.SELECT,
+			});
+		},
+		["h"](view, mode) {
+			options.copySelection?.html?.(view);
+			view.dispatch({
+				effects:
+					mode.type === ModeType.Normal ? MODE_EFF.NORMAL : MODE_EFF.SELECT,
+			});
+		},
+	},
 	space: {
 		["y"](view, mode) {
 			getCommandPanel(view).showMessage(yank(view, mode, "+"));
@@ -2209,6 +2231,9 @@ function toCodemirrorKeymap(
 		const viewCommand = getExplicitCommand(key, keybindings.view) as
 			| ExplicitCommandDef<NonInsertMode>
 			| undefined;
+		const copyCommand = getExplicitCommand(key, keybindings.copy) as
+			| ExplicitCommandDef<NonInsertMode>
+			| undefined;
 		const spaceCommand = getExplicitCommand(key, keybindings.space) as
 			| ExplicitCommandDef<NonInsertMode>
 			| undefined;
@@ -2251,6 +2276,8 @@ function toCodemirrorKeymap(
 				result = apply(spaceCommand, view, mode);
 			} else if (mode.minor === MinorMode.View && viewCommand) {
 				result = apply(viewCommand, view, mode);
+			} else if (mode.minor === MinorMode.Copy && copyCommand) {
+				result = apply(copyCommand, view, mode);
 			} else if (mode.minor === MinorMode.LeftBracket && leftBracketCommand) {
 				result = apply(leftBracketCommand, view, mode);
 			} else if (mode.minor === MinorMode.RightBracket && rightBracketCommand) {
@@ -2743,6 +2770,15 @@ export interface Options {
 	 */
 	globalInit?: EditorState | Snapshot;
 	linkHandler?: (url: string) => void;
+
+	/**
+	 * Handlers for the `Y` copy minor mode: `Y y` copies the selection as
+	 * rich clipboard content, `Y h` as raw HTML text.
+	 */
+	copySelection?: {
+		rich?: (view: EditorView) => void;
+		html?: (view: EditorView) => void;
+	};
 }
 
 /**

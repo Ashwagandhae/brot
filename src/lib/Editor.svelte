@@ -15,6 +15,10 @@
   import { EditorView } from "codemirror";
   import { typstishLivePreview } from "./editor";
   import { updateSourcePlugin } from "./editor/previewExtension";
+  import {
+    copySelectionHtml as copySelectionHtmlCmd,
+    copySelectionRich as copySelectionRichCmd,
+  } from "./editor/copySelection";
   import { Transaction } from "@codemirror/state";
 
   let {
@@ -89,6 +93,14 @@
         } else {
           unfoldAll(view);
         }
+      },
+      copySelectionHtml() {
+        if (view == null) return;
+        copySelectionHtmlCmd(view);
+      },
+      copySelectionRich() {
+        if (view == null) return;
+        copySelectionRichCmd(view);
       },
     });
   }

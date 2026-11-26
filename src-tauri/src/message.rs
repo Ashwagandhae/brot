@@ -16,7 +16,8 @@ use crate::message::settings::read_settings_file;
 use crate::message::suggester::{
     SuggesterSource, Suggestion, create_suggester, delete_suggester, search_suggester,
 };
-use crate::previewer::{PreviewerResult, SourceChange};
+use crate::previewer::utf16::Utf16Index;
+use crate::previewer::{PreviewerResult, SelectionHtmlResult, SourceChange};
 use crate::state::AppState;
 
 use anyhow::{Context, Result};
@@ -100,6 +101,12 @@ pub enum ClientMessage {
         editor_view_id: String,
     },
     #[serde(rename_all = "camelCase")]
+    PreviewerSelectionHtml {
+        editor_view_id: String,
+        replace: Option<String>,
+        range: std::ops::Range<Utf16Index>,
+    },
+    #[serde(rename_all = "camelCase")]
     PreviewerCloseEditorView {
         editor_view_id: String,
     },
@@ -128,6 +135,7 @@ pub enum ServerMessage {
     GetTagConfigs(HashMap<String, TagConfig>),
     Refresh,
     PreviewerUpdateSource(PreviewerResult),
+    PreviewerSelectionHtml(SelectionHtmlResult),
     PreviewerCloseEditorView,
 }
 
@@ -229,6 +237,15 @@ pub async fn handle_message(message: ClientMessage, state: &AppState) -> Result<
             let mut previewer = state.previewer.lock().await;
             let res = previewer.update_source(change, editor_view_id);
             Ok(ServerMessage::PreviewerUpdateSource(res))
+        }
+        PreviewerSelectionHtml {
+            editor_view_id,
+            replace,
+            range,
+        } => {
+            let mut previewer = state.previewer.lock().await;
+            let res = previewer.selection_html(editor_view_id, replace, range);
+            Ok(ServerMessage::PreviewerSelectionHtml(res))
         }
         PreviewerCloseEditorView { editor_view_id } => {
             let mut previewer = state.previewer.lock().await;
