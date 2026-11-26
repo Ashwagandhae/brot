@@ -5,7 +5,7 @@ import {
 } from "@codemirror/language";
 import { TypstParser } from "./typstParser";
 import { typstHighlight } from "./typstHighlight";
-import { EditorState } from "@codemirror/state";
+import { EditorState, Prec } from "@codemirror/state";
 
 export async function typst(): Promise<LanguageSupport> {
 	const parser = await TypstParser.create(typstHighlight);
@@ -13,7 +13,10 @@ export async function typst(): Promise<LanguageSupport> {
 
 	const data = defineLanguageFacet();
 	return new LanguageSupport(
-		new Language(data, parser, [updateListener], "typst"),
+		// highest precedence: the edit-sync field must update BEFORE the
+		// Language's own state field, which synchronously parses during the
+		// transaction and would otherwise capture a stale tree
+		new Language(data, parser, [Prec.highest(updateListener)], "typst"),
 		[
 			EditorState.languageData.of(() => [
 				{

@@ -13,7 +13,11 @@ export const typstHighlight = styleTags({
 	"Heading/Space": typstTags.contentSpace,
 	"Markup/Space": typstTags.contentSpace,
 	Linebreak: tags.contentSeparator,
-	// "ParBreak": typstTags["ParBreak"],
+	// a space typed at the end of a paragraph is lexed into the following
+	// Parbreak token (one whitespace run with the blank line); without a tag
+	// it falls back to the mono base font and renders nearly twice as wide
+	// as the content space it becomes once the next letter is typed
+	Parbreak: typstTags.contentSpace,
 	Escape: tags.escape,
 	Shorthand: tags.contentSeparator,
 	SmartQuote: tags.quote,

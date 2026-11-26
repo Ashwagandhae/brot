@@ -113,6 +113,11 @@ export const theme = EditorView.theme(
 		".cm-tooltip.cm-tooltip-lint": {
 			fontFamily: "var(--font-prop)",
 			fontSize: "14px",
+			// width must not depend on the tooltip's position: the default
+			// shrink-to-fit width (viewport minus left edge) feeds back into
+			// codemirror's measure/position loop and makes the tooltip drift
+			width: "max-content",
+			maxWidth: "min(90vw, 80ch)",
 		},
 		".cm-diagnostic": {
 			fontFamily: "var(--font-prop)",

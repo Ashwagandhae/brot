@@ -93,6 +93,23 @@ export const listTheme: Extension = EditorView.theme({
 		width: "var(--indent-width)",
 		fontFamily: "var(--font-prop)",
 		fontSize: "var(--font-size)",
+		// don't inherit the hanging-indent text-indent from the line: it
+		// would shift the contained space (and any cursor mark inside)
+		// out of the fixed-width box into the margin
+		textIndent: "0",
+		// without this the inline-block is as tall as the full line box
+		// (font-size * line-height), so an anchor painted on it towers
+		// over the glyph-height selection rectangles next to it
+		lineHeight: "normal",
+	},
+	// the space character inside the fixed-width span is collapsed by
+	// whitespace processing, so a cursor mark nested inside it paints
+	// nothing; color the span itself when it holds the cursor
+	".cm-hx-block-cursor .cm-indent-space:has(.cm-hx-cursor)": {
+		background: "var(--hx-cursor, var(--text))",
+	},
+	".cm-hx-block-cursor .cm-indent-space:has(.cm-hx-cursor-primary)": {
+		background: "var(--hx-cursor-primary, var(--text))",
 	},
 	// the cursor mark nests INSIDE the marker span (it has the highest
 	// decoration precedence), so reveal the true text with :has(); the

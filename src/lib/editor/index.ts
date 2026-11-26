@@ -5,7 +5,6 @@ import {
 } from "@codemirror/language";
 import {
 	EditorSelection,
-	findClusterBreak,
 	type StateCommand,
 } from "@codemirror/state";
 import {
@@ -13,17 +12,13 @@ import {
 	insertNewlineAndIndent,
 	insertNewlineKeepIndent,
 } from "@codemirror/commands";
-import {
-	highlightSpecialChars,
-	drawSelection,
-	keymap,
-	layer,
-	RectangleMarker,
-} from "@codemirror/view";
+import { highlightSpecialChars, drawSelection, keymap } from "@codemirror/view";
 import { Prec, EditorState, type Extension } from "@codemirror/state";
 import { EditorView } from "codemirror";
 import { dynamicHeadingSizes, dynamicHeadingTheme } from "./heading";
 import { indentPlugin, listPlugin, listTheme } from "./list";
+import { wrappingPlugin } from "./wrapping";
+import { helixSelectionLayers } from "./selectionLayers";
 import { tagHighlight } from "./tagHighlight";
 import { typst } from "./typstLang";
 import { oneDarkHighlightStyle } from "@codemirror/theme-one-dark";
@@ -69,6 +64,7 @@ export async function typstishLivePreview(
 		listTheme,
 		listPlugin,
 		indentPlugin,
+		wrappingPlugin,
 		previewStateField,
 		updateSourcePlugin,
 		previewTheme,
@@ -80,40 +76,10 @@ export async function typstishLivePreview(
 	const res = [
 		highlightSpecialChars(),
 		history(),
-		// repaints the primary selection's rectangles (including the area
-		// past line ends on multi-line selections) in the primary color;
-		// must be registered before drawSelection so it paints above the
-		// native selection layer, which draws every range alike
-		layer({
-			above: false,
-			class: "cm-hx-primary-selection-layer",
-			markers(view) {
-				const main = view.state.selection.main;
-				if (main.empty) return [];
-				// a 1-character range is just the normal-mode anchor, not a
-				// real selection; painting the full-height rect behind it
-				// makes the anchor look selection-colored on tall lines
-				const line = view.state.doc.lineAt(main.from);
-				const nextBreak =
-					main.from < line.to
-						? line.from + findClusterBreak(line.text, main.from - line.from)
-						: main.from + 1;
-				if (main.to <= nextBreak) return [];
-				return RectangleMarker.forRange(
-					view,
-					"cm-hx-selection-primary-rect",
-					main,
-				);
-			},
-			update(update) {
-				return (
-					update.docChanged ||
-					update.selectionSet ||
-					update.viewportChanged ||
-					update.geometryChanged
-				);
-			},
-		}),
+		// replaces the built-in selection layer: draws primary/secondary
+		// selection rectangles with newline-clamped geometry so selecting
+		// a newline doesn't paint a band over the next line
+		helixSelectionLayers,
 		drawSelection(),
 		await typst(),
 		EditorView.lineWrapping,

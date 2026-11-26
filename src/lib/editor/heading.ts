@@ -85,10 +85,22 @@ export const dynamicHeadingSizes = view.ViewPlugin.fromClass(
 								Decoration.mark({ class: markerClass }),
 							);
 
-							if (textStart < node.to) {
+							// a space typed at the end of the heading is lexed into
+							// the following Parbreak/Space token, outside the Heading
+							// node; extend the sizing mark over the line's trailing
+							// whitespace so that space renders at heading size
+							let textEnd = node.to;
+							const lineEnd = view.state.doc.lineAt(node.to).to;
+							if (
+								textEnd < lineEnd &&
+								/^ +$/.test(view.state.doc.sliceString(textEnd, lineEnd))
+							) {
+								textEnd = lineEnd;
+							}
+							if (textStart < textEnd) {
 								builder.add(
 									textStart,
-									node.to,
+									textEnd,
 									Decoration.mark({
 										class: `cm-heading-text cm-heading-${level}`,
 									}),

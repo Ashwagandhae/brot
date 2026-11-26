@@ -40,9 +40,13 @@ export const previewTheme: Extension = EditorView.theme({
 		display: "block",
 		width: "0px",
 		overflow: "visible",
+		// don't inherit the hanging-indent text-indent from the line
+		textIndent: "0",
 	},
 	".cm-inline-preview": {
 		display: "inline-block",
+		// don't inherit the hanging-indent text-indent from the line
+		textIndent: "0",
 	},
 	".cm-block-preview-inner": {
 		display: "block",

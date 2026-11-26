@@ -92,6 +92,9 @@ export class TypstParser extends Parser {
 	parserClass: typeof TypstWasmParserType;
 	nodeSet: NodeSet;
 	last_tree: Tree | null;
+	/// the document text the wasm parser currently holds; used to detect
+	/// when a parse is requested for text the parser hasn't been synced to
+	doc: string | null = null;
 
 	/// @internal
 	private constructor(
@@ -146,6 +149,24 @@ export class TypstParser extends Parser {
 					return null;
 				}
 				if (transaction.docChanged) {
+					const newText = transaction.newDoc.toString();
+
+					// already in sync: the language reparsed from scratch
+					// during this same transaction, before this field ran
+					if (parser.doc === newText) {
+						return null;
+					}
+
+					// parser holds some other document state entirely;
+					// force a rebuild instead of corrupting the tree
+					if (
+						parser.parser &&
+						parser.doc !== transaction.startState.doc.toString()
+					) {
+						parser.clearParser();
+						return null;
+					}
+
 					const pendingEdits: {
 						fromA: number;
 						toA: number;
@@ -161,6 +182,8 @@ export class TypstParser extends Parser {
 							});
 						},
 					);
+
+					let applied = false;
 
 					for (let i = pendingEdits.length - 1; i >= 0; i--) {
 						const { fromA, toA, insertedText } = pendingEdits[i];
@@ -181,7 +204,16 @@ export class TypstParser extends Parser {
 									new ChudInput(transaction.newDoc.toString()),
 								);
 							}
+							applied = true;
 						}
+					}
+
+					if (parser.parser) {
+						parser.doc = newText;
+					}
+
+					if (applied) {
+						parser.refreshTreeIdentity();
 					}
 				}
 				return null;
@@ -194,8 +226,12 @@ export class TypstParser extends Parser {
 		fragments: readonly TreeFragment[],
 		ranges: readonly { from: number; to: number }[],
 	): PartialParse {
-		if (this.parser == null)
-			this.parser = new this.parserClass(input.read(0, input.length));
+		const text = input.read(0, input.length);
+		if (this.parser == null || this.doc !== text) {
+			this.clearParser();
+			this.parser = new this.parserClass(text);
+			this.doc = text;
+		}
 		const parse: PartialParse = new TypstParseContext(
 			this,
 			input,
@@ -209,11 +245,26 @@ export class TypstParser extends Parser {
 		this.last_tree = null;
 	}
 
+	/// applyTreeEdit mutates the tree in place, but consumers like
+	/// codemirror's TreeHighlighter detect updates by tree object identity;
+	/// wrap the root in a new Tree so they notice the change
+	refreshTreeIdentity() {
+		if (this.last_tree) {
+			this.last_tree = new Tree(
+				this.last_tree.type,
+				this.last_tree.children,
+				this.last_tree.positions,
+				this.last_tree.length,
+			);
+		}
+	}
+
 	/// Clears all internal parser state,
 	/// This should be called when the editor state is being replaced, which won't cause
 	/// a document change event and will cause the parse lose sync with the editor.
 	clearParser() {
 		this.parser = null;
+		this.doc = null;
 		this.clearTree();
 	}
 
