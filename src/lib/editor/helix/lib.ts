@@ -1957,6 +1957,13 @@ const helixCommandBindings: (options: Options) => {
 					mode.type === ModeType.Normal ? MODE_EFF.NORMAL : MODE_EFF.SELECT,
 			});
 		},
+		["m"](view, mode) {
+			options.copySelection?.markdown?.(view);
+			view.dispatch({
+				effects:
+					mode.type === ModeType.Normal ? MODE_EFF.NORMAL : MODE_EFF.SELECT,
+			});
+		},
 	},
 	space: {
 		["y"](view, mode) {
@@ -2773,11 +2780,12 @@ export interface Options {
 
 	/**
 	 * Handlers for the `Y` copy minor mode: `Y y` copies the selection as
-	 * rich clipboard content, `Y h` as raw HTML text.
+	 * rich clipboard content, `Y h` as raw HTML text, `Y m` as markdown.
 	 */
 	copySelection?: {
 		rich?: (view: EditorView) => void;
 		html?: (view: EditorView) => void;
+		markdown?: (view: EditorView) => void;
 	};
 }
 

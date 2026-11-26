@@ -1,9 +1,6 @@
 import type { EditorView } from "@codemirror/view";
 import { selectionToHtml } from "./previewExtension";
 
-/**
- * Copies the main selection to the clipboard as raw HTML text.
- */
 export function copySelectionHtml(view: EditorView): void {
 	(async () => {
 		const res = await selectionToHtml(view);
@@ -15,15 +12,7 @@ export function copySelectionHtml(view: EditorView): void {
 	})();
 }
 
-/**
- * Copies the main selection to the clipboard the way a browser copy does:
- * a `text/html` flavor for rich paste targets (Google Docs etc.) and a
- * `text/plain` flavor for text-only targets.
- */
 export function copySelectionRich(view: EditorView): void {
-	// build the ClipboardItem synchronously with promised contents: WebKit
-	// rejects clipboard writes that start after the user gesture has
-	// expired, but accepts promises resolved later
 	const html = (async () => {
 		const res = await selectionToHtml(view);
 		if (res == null || res.type !== "Ok") {
@@ -40,6 +29,103 @@ export function copySelectionRich(view: EditorView): void {
 	navigator.clipboard.write([item]).catch((e) => {
 		console.error("copySelectionRich failed", e);
 	});
+}
+
+export function copySelectionMarkdown(view: EditorView): void {
+	const markdown = (async () => {
+		const res = await selectionToHtml(view);
+		if (res == null || res.type !== "Ok") {
+			throw new Error("could not render selection to html");
+		}
+		return await htmlToMarkdown(res.value);
+	})();
+	const item = new ClipboardItem({
+		"text/plain": markdown.then((m) => new Blob([m], { type: "text/plain" })),
+	});
+	navigator.clipboard.write([item]).catch((e) => {
+		console.error("copySelectionMarkdown failed", e);
+	});
+}
+
+const PANDOC_FILTER = `
+function CodeBlock(el)
+  local lang = el.attributes["data-lang"]
+  if lang and lang ~= "" and #el.classes == 0 then
+    el.classes = { lang }
+    el.attributes["data-lang"] = nil
+    return el
+  end
+end
+
+-- shift h2 back to h1
+function Header(el)
+  el.level = math.max(el.level - 1, 1)
+  return el
+end
+
+function Div(el)
+	-- fix headings too deep
+  if el.attributes["role"] == "heading" then
+    local lvl = tonumber(el.attributes["aria-level"]) or 7
+    return pandoc.Header(
+      math.min(lvl - 1, 6),
+      pandoc.utils.blocks_to_inlines(el.content)
+    )
+  end
+  return el.content
+end
+
+function Span(el)
+  local style = el.attributes["style"] or ""
+  if style:match("text%-decoration:%s*underline") then
+    return pandoc.Underline(el.content)
+  end
+end
+`;
+
+const MARKDOWN_TARGET =
+	"markdown_strict+pipe_tables+backtick_code_blocks+tex_math_dollars+strikeout";
+
+type PandocConvert = (
+	options: Record<string, unknown>,
+	stdin: string | null,
+	files?: Record<string, string | Blob>,
+) => Promise<{ stdout: string; stderr: string }>;
+
+let pandocPromise: Promise<PandocConvert> | null = null;
+
+function getPandoc(): Promise<PandocConvert> {
+	if (pandocPromise == null) {
+		pandocPromise = (async () => {
+			const [{ createPandocInstance }, { default: wasmUrl }] =
+				await Promise.all([
+					import("pandoc-wasm/src/core.js"),
+					import("pandoc-wasm/src/pandoc.wasm?url"),
+				]);
+			const binary = await (await fetch(wasmUrl)).arrayBuffer();
+			const instance = await createPandocInstance(binary);
+			return instance.convert;
+		})();
+	}
+	return pandocPromise;
+}
+
+export async function htmlToMarkdown(html: string): Promise<string> {
+	const convert = await getPandoc();
+	const result = await convert(
+		{
+			from: "html",
+			to: MARKDOWN_TARGET,
+			wrap: "none",
+			filters: ["brot.lua"],
+		},
+		html,
+		{ "brot.lua": PANDOC_FILTER },
+	);
+	if (result.stderr) {
+		console.warn("pandoc:", result.stderr);
+	}
+	return result.stdout;
 }
 
 const BLOCK_TAGS = new Set([
@@ -63,10 +149,6 @@ const BLOCK_TAGS = new Set([
 	"ARTICLE",
 ]);
 
-/**
- * The text/plain fallback for rich copies: textContent, but with block
- * boundaries turned into newlines so headings and paragraphs don't glue.
- */
 export function htmlToPlainText(html: string): string {
 	const doc = new DOMParser().parseFromString(html, "text/html");
 	const out: string[] = [];

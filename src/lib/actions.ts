@@ -27,6 +27,7 @@ export const actions = {
 	copySelectionMd: [],
 	copySelectionHtml: [],
 	copySelectionRich: [],
+	copySelectionMarkdown: [],
 	setSpellCheck: [],
 	unsetSpellCheck: [],
 	openLink: [],

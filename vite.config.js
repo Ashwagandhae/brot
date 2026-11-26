@@ -19,12 +19,21 @@ export default defineConfig(async () => ({
 		noExternal: ["@codemirror-lang-typst/wasm"],
 	},
 	resolve: {
-		alias: {
-			"@codemirror-lang-typst/wasm/typst_syntax.js": path.resolve(
-				__dirname,
-				"node_modules/codemirror-lang-typst/wasm/typst_syntax.js",
-			),
-		},
+		alias: [
+			{
+				find: "@codemirror-lang-typst/wasm/typst_syntax.js",
+				replacement: path.resolve(
+					__dirname,
+					"node_modules/codemirror-lang-typst/wasm/typst_syntax.js",
+				),
+			},
+			// fix pandoc-wasm issue
+			{
+				find: /^pandoc-wasm\/src\/(.*)/,
+				replacement:
+					path.resolve(__dirname, "node_modules/pandoc-wasm/src") + "/$1",
+			},
+		],
 	},
 
 	// Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`

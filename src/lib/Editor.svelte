@@ -18,6 +18,7 @@
   import {
     copySelectionHtml as copySelectionHtmlCmd,
     copySelectionRich as copySelectionRichCmd,
+    copySelectionMarkdown as copySelectionMarkdownCmd,
   } from "./editor/copySelection";
   import { Transaction } from "@codemirror/state";
 
@@ -101,6 +102,10 @@
       copySelectionRich() {
         if (view == null) return;
         copySelectionRichCmd(view);
+      },
+      copySelectionMarkdown() {
+        if (view == null) return;
+        copySelectionMarkdownCmd(view);
       },
     });
   }
