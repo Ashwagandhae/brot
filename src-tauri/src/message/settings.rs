@@ -20,6 +20,12 @@ pub struct Settings {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub minimized_pinned_paths: Option<HashSet<String>>,
+    #[serde(default)]
+    pub git_url: Option<String>,
+    #[serde(default)]
+    pub git_username: Option<String>,
+    #[serde(default)]
+    pub git_token: Option<String>,
 }
 
 pub fn read_settings_file(config_path: &PathBuf) -> Result<Settings> {
@@ -44,6 +50,7 @@ pub async fn write_settings(state: &AppState, settings: Settings) -> Result<()> 
         serde_json::to_string(&settings).unwrap(),
     )
     .await?;
+    state.git.update_settings(&settings).await;
     (*state.settings.lock().await) = settings;
     Ok(())
 }
@@ -54,6 +61,9 @@ impl Default for Settings {
             notes_path: None,
             window_states: HashMap::new(),
             minimized_pinned_paths: None,
+            git_url: None,
+            git_username: None,
+            git_token: None,
         }
     }
 }

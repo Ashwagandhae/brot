@@ -16,6 +16,7 @@ use crate::message::ServerResult;
 
 pub mod clipboard;
 pub mod extract_typst;
+pub mod git_sync;
 pub mod message;
 pub mod missed_events;
 pub mod previewer;
@@ -53,7 +54,6 @@ pub fn run() {
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_android_fs::init())
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
             let state = AppState::new(app).expect("failed to init app state");
@@ -73,6 +73,10 @@ pub fn run() {
                 });
             }
 
+            {
+                let state: State<'_, AppState> = app_handle.state();
+                state.git.spawn_worker();
+            }
             tauri::async_runtime::spawn(async move {
                 tokio::time::sleep(std::time::Duration::from_secs(2)).await;
                 let state: State<'_, AppState> = app_handle.state();

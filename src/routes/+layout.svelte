@@ -40,6 +40,7 @@
   import { setTagConfigsContext, type TagConfigs } from "$lib/tagConfig";
   import { msg } from "$lib/message";
   import { type FocusState, setFocusStateContext } from "$lib/focus";
+  import { initSync, requestSync } from "$lib/sync";
 
   let { children } = $props();
 
@@ -56,6 +57,7 @@
   setFocusStateContext(focusState);
 
   let unlisten = () => {};
+  let unlistenSync = () => {};
   onMount(async () => {
     $platform = await getPlatformName();
     if ($platform == "window") {
@@ -70,10 +72,16 @@
       });
       await invoke("set_event_ready");
     }
+    unlistenSync = await initSync({
+      onFilesChanged: () => {
+        registry.get("refresh")?.();
+      },
+    });
     tagConfigs = await msg("getTagConfigs");
   });
   onDestroy(() => {
     unlisten();
+    unlistenSync();
   });
 
   let title: string | null = $derived.by(() => {
@@ -125,6 +133,9 @@
 
     refreshTagConfigs: async () => {
       tagConfigs = await msg("getTagConfigs");
+    },
+    sync: () => {
+      requestSync();
     },
   });
 

@@ -2,4 +2,17 @@
 import type { Locater } from "./Locater";
 import type { WindowState } from "./WindowState";
 
-export type Settings = { notesPath: string | null, windowStates: { [key in Locater]?: WindowState }, minimizedPinnedPaths?: Array<string>, };
+export type Settings = { notesPath: string | null, windowStates: { [key in Locater]?: WindowState }, minimizedPinnedPaths?: Array<string>, 
+/**
+ * https remote the notes repository syncs with
+ */
+gitUrl: string | null, 
+/**
+ * username for http basic auth; most forges accept anything here
+ * when a token is used
+ */
+gitUsername: string | null, 
+/**
+ * personal access token used as the http password
+ */
+gitToken: string | null, };

@@ -5,6 +5,7 @@ use tauri::{App, AppHandle, Manager, path::BaseDirectory};
 use tokio::sync::{Mutex, RwLock};
 
 use crate::{
+    git_sync::GitManager,
     message::{
         file_manager::FileManager,
         palette_action::PaletteAction,
@@ -37,6 +38,7 @@ pub struct AppState {
     pub handle: AppHandle,
     pub event_manager: Arc<Mutex<EventManager>>,
     pub previewer: Arc<Mutex<Previewer>>,
+    pub git: GitManager,
 }
 
 impl AppState {
@@ -48,6 +50,7 @@ impl AppState {
             app.handle().clone(),
             settings.notes_path.clone().map(PathBuf::from),
         )?;
+        let git = GitManager::new(app.handle().clone(), file_manager.dir_path(), &settings);
         let settings = Arc::new(Mutex::new(settings));
         let last_focused_app_name = Arc::new(Mutex::new(None));
         let pinned_state_before_search = Arc::new(Mutex::new(PinnedWindowState::Unfocused {
@@ -75,6 +78,7 @@ impl AppState {
             handle,
             event_manager,
             previewer,
+            git,
         };
         Ok(state)
     }

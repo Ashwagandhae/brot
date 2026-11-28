@@ -4,6 +4,13 @@
   import ActionButton from "./ActionButton.svelte";
   import { getViewStateContext } from "./viewState";
   import type { ParsedPartialAction } from "./actions";
+  import { syncStatus } from "./sync";
+
+  const syncIcons = {
+    synced: "check",
+    unsynced: "circleArrow",
+    syncing: "dots",
+  } as const;
 
   let {
     children,
@@ -49,8 +56,8 @@
           runAction({ key: "goto", parsedArgs: [false, "settings"] })}
       ></ActionButton>
       <ActionButton
-        icon="triangleRight"
-        onclick={() => runAction({ key: "historyForward", parsedArgs: [] })}
+        icon={syncIcons[$syncStatus]}
+        onclick={() => runAction({ key: "sync", parsedArgs: [] })}
       ></ActionButton>
     </div>
   {/if}

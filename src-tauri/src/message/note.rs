@@ -31,6 +31,7 @@ pub async fn write_note(state: &AppState, path: &str, note: Note) -> Result<()> 
     println!("updating note {:?}", path);
 
     state.file_manager.write(path, note.content).await?;
+    state.git.note_written().await;
 
     Ok(())
 }
@@ -47,6 +48,7 @@ pub async fn create_note(state: &AppState, title: String) -> Result<Option<Strin
 
 pub async fn delete_note(state: &AppState, path: &str) -> Result<()> {
     state.file_manager.remove_file(&path).await?;
+    state.git.note_written().await;
     Ok(())
 }
 

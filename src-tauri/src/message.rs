@@ -16,6 +16,7 @@ use crate::message::settings::read_settings_file;
 use crate::message::suggester::{
     SuggesterSource, Suggestion, create_suggester, delete_suggester, search_suggester,
 };
+use crate::git_sync::{SyncDetail, SyncStatus};
 use crate::previewer::utf16::Utf16Index;
 use crate::previewer::{PreviewerResult, SelectionHtmlResult, SourceChange};
 use crate::state::AppState;
@@ -101,6 +102,9 @@ pub enum ClientMessage {
         editor_view_id: String,
     },
     GetClipboardHtml,
+    GitSync,
+    GetGitStatus,
+    GetGitSyncDetail,
     #[serde(rename_all = "camelCase")]
     PreviewerSelectionHtml {
         editor_view_id: String,
@@ -136,6 +140,9 @@ pub enum ServerMessage {
     GetTagConfigs(HashMap<String, TagConfig>),
     Refresh,
     GetClipboardHtml(Option<String>),
+    GitSync,
+    GetGitStatus(SyncStatus),
+    GetGitSyncDetail(SyncDetail),
     PreviewerUpdateSource(PreviewerResult),
     PreviewerSelectionHtml(SelectionHtmlResult),
     PreviewerCloseEditorView,
@@ -243,6 +250,12 @@ pub async fn handle_message(message: ClientMessage, state: &AppState) -> Result<
         GetClipboardHtml => Ok(ServerMessage::GetClipboardHtml(
             crate::clipboard::read_clipboard_html(),
         )),
+        GitSync => {
+            state.git.request_sync();
+            Ok(ServerMessage::GitSync)
+        }
+        GetGitStatus => Ok(ServerMessage::GetGitStatus(state.git.status().await)),
+        GetGitSyncDetail => Ok(ServerMessage::GetGitSyncDetail(state.git.detail().await)),
         PreviewerSelectionHtml {
             editor_view_id,
             replace,
