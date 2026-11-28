@@ -45,13 +45,15 @@ import {
 } from "@codemirror/state";
 import {
 	Decoration,
+	Direction,
 	EditorView,
 	type KeyBinding,
+	RectangleMarker,
 	ViewPlugin,
-	WidgetType,
 	drawSelection,
 	getPanel,
 	keymap,
+	layer,
 	showPanel,
 	type Command,
 } from "@codemirror/view";
@@ -2373,38 +2375,64 @@ function toCodemirrorKeymap(
 	};
 }
 
-class EndLineCursor extends WidgetType {
-	constructor(private primary = false) {
-		super();
-	}
-
-	eq(other: EndLineCursor) {
-		return other.primary === this.primary;
-	}
-
-	toDOM(): HTMLElement {
-		const span = document.createElement("span");
-		span.classList.add("cm-hx-cursor");
-		span.classList.add("cm-hx-cursor-endline");
-		if (this.primary) {
-			span.classList.add("cm-hx-cursor-primary");
-		}
-		span.textContent = " ";
-		return span;
-	}
-}
-
 const cursorMark = Decoration.mark({ class: "cm-hx-cursor" });
 const cursorMarkPrimary = Decoration.mark({
 	class: "cm-hx-cursor cm-hx-cursor-primary",
 });
-const endlineCursorWidget = Decoration.widget({
-	widget: new EndLineCursor(),
-	side: 1,
-});
-const endlineCursorPrimaryWidget = Decoration.widget({
-	widget: new EndLineCursor(true),
-	side: 1,
+
+function endlineLayerBase(view: EditorView) {
+	const rect = view.scrollDOM.getBoundingClientRect();
+	const left =
+		view.textDirection === Direction.LTR
+			? rect.left
+			: rect.right - view.scrollDOM.clientWidth * view.scaleX;
+	return {
+		left: left - view.scrollDOM.scrollLeft * view.scaleX,
+		top: rect.top - view.scrollDOM.scrollTop * view.scaleY,
+	};
+}
+
+const endlineCursorLayer = layer({
+	above: true,
+	class: "cm-hx-endline-layer",
+	markers(view) {
+		const doc = view.state.doc;
+		const { selection } = view.state;
+		const markers: RectangleMarker[] = [];
+		selection.ranges.forEach((range, i) => {
+			const headSel = internalSelToCM(
+				EditorSelection.cursor(cmSelToInternal(range, doc).head),
+				doc,
+			);
+			const line = doc.lineAt(headSel.head);
+			if (headSel.from !== doc.length && line.to !== headSel.from) return;
+			const coords = view.coordsAtPos(headSel.from, -1);
+			if (coords == null) return;
+			const base = endlineLayerBase(view);
+			const primary = i === selection.mainIndex;
+			markers.push(
+				new RectangleMarker(
+					primary
+						? "cm-hx-cursor cm-hx-cursor-endline cm-hx-cursor-primary"
+						: "cm-hx-cursor cm-hx-cursor-endline",
+					coords.left - base.left,
+					coords.top - base.top,
+					view.defaultCharacterWidth,
+					coords.bottom - coords.top,
+				),
+			);
+		});
+		return markers;
+	},
+	update(update) {
+		return (
+			update.docChanged ||
+			update.selectionSet ||
+			update.viewportChanged ||
+			update.geometryChanged ||
+			update.startState.field(modeField) !== update.state.field(modeField)
+		);
+	},
 });
 const selectionMark = Decoration.mark({ class: "cm-hx-selection" });
 const selectionMarkPrimary = Decoration.mark({
@@ -2425,9 +2453,6 @@ function drawCursorMark(selection: EditorSelection, doc: Text) {
 		const cursorFrom = Math.min(headSel.head, headSel.anchor);
 		const cursorTo = Math.max(headSel.head, headSel.anchor);
 
-		// only draw a selection background where the range extends beyond
-		// the cursor cell itself: a mark identical to the cursor mark can
-		// end up nested inside it and paint over the cursor color
 		if (!range.empty && !(range.from === cursorFrom && range.to === cursorTo)) {
 			decorations.push(
 				(primary ? selectionMarkPrimary : selectionMark).range(
@@ -2439,14 +2464,7 @@ function drawCursorMark(selection: EditorSelection, doc: Text) {
 
 		const line = doc.lineAt(headSel.head);
 
-		if (headSel.from === doc.length || line.to === headSel.from) {
-			decorations.push(
-				(primary ? endlineCursorPrimaryWidget : endlineCursorWidget).range(
-					headSel.from,
-					headSel.from,
-				),
-			);
-		} else {
+		if (headSel.from !== doc.length && line.to !== headSel.from) {
 			decorations.push(
 				(primary ? cursorMarkPrimary : cursorMark).range(
 					headSel.head,
@@ -3025,6 +3043,7 @@ export function helix(options: Options = {}): Extension {
 				background: "#ccc",
 			},
 		}),
+		endlineCursorLayer,
 		panelStyles,
 		...(options?.drawSelection !== false
 			? [
@@ -3070,10 +3089,6 @@ export function helix(options: Options = {}): Extension {
 						return [tr, { effects: syntaxHistoryEffect.of({ type: "reset" }) }];
 					},
 		),
-		// highest precedence so the cursor/selection marks nest INSIDE other
-		// marks (heading text, syntax highlighting): the anchor span then
-		// inherits the font size of the text it sits on, so its box fits
-		// tall glyphs instead of staying at the base font size
 		Prec.highest(
 			EditorView.decorations.compute(
 				["selection", "doc", modeField],
