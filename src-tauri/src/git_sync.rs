@@ -106,6 +106,7 @@ struct Inner {
 
 impl GitManager {
     pub fn new(handle: AppHandle, repo_path: Option<PathBuf>, settings: &Settings) -> Self {
+        install_ca_bundle(&handle);
         Self {
             inner: Arc::new(Inner {
                 repo_path,
@@ -297,6 +298,31 @@ impl Inner {
         Some((path, config))
     }
 }
+
+/// Android has no CA store at the paths openssl checks, so TLS
+/// certificates don't validate.
+/// To fix, install Mozilla roots and tell libgit2 to use them.
+#[cfg(target_os = "android")]
+fn install_ca_bundle(handle: &AppHandle) {
+    use tauri::Manager;
+    let result = (|| -> Result<()> {
+        let dir = handle
+            .path()
+            .app_data_dir()
+            .map_err(|e| anyhow!("no app data dir: {e}"))?;
+        std::fs::create_dir_all(&dir)?;
+        let path = dir.join("cacert.pem");
+        std::fs::write(&path, include_bytes!("../certs/cacert.pem"))?;
+        unsafe { git2::opts::set_ssl_cert_file(&path)? };
+        Ok(())
+    })();
+    if let Err(e) = result {
+        eprintln!("failed to install ca bundle: {e:?}");
+    }
+}
+
+#[cfg(not(target_os = "android"))]
+fn install_ca_bundle(_handle: &AppHandle) {}
 
 fn callbacks(config: &GitConfig) -> RemoteCallbacks<'_> {
     let mut callbacks = RemoteCallbacks::new();
