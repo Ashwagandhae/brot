@@ -53,9 +53,7 @@ export type Options = {
 	commands?: TypableCommand[];
 };
 
-export async function typstishLivePreview(
-	options: Options,
-): Promise<Extension> {
+export function typstishLivePreview(options: Options): Extension {
 	const livePreview = Prec.highest([
 		syntaxHighlighting(oneDarkHighlightStyle),
 		syntaxHighlighting(tagHighlight),
@@ -87,7 +85,7 @@ export async function typstishLivePreview(
 		// a newline doesn't paint a band over the next line
 		helixSelectionLayers,
 		drawSelection(),
-		await typst(),
+		typst(),
 		EditorView.lineWrapping,
 		EditorState.tabSize.of(2),
 		bracketMatching(),

@@ -104,6 +104,7 @@ import {
 	cmdCount,
 	countCommands,
 	cursorToLineEnd,
+	joinLines,
 	cursorToLineStart,
 	cursorToFirstNonBlank,
 	insertLine,
@@ -1498,139 +1499,14 @@ const helixCommandBindings: (options: Options) => {
 		["J"]: {
 			checkpoint: true,
 			command(view) {
-				// FIXME: multiple
-				const selection = view.state.selection.main;
-
-				const { doc } = view.state;
-
-				const startLine = doc.lineAt(selection.from);
-
-				if (startLine.number >= doc.lines) {
-					return;
-				}
-
-				let endLine = doc.lineAt(selection.to);
-
-				const sameLine = endLine.number === startLine.number;
-
-				if (sameLine) {
-					endLine = doc.line(startLine.number + 1);
-				}
-
-				let content = "";
-				let removed = 0;
-
-				for (
-					let lineNo = startLine.number;
-					lineNo <= endLine.number;
-					lineNo++
-				) {
-					let lineContent = startLine.text;
-
-					if (lineNo > startLine.number) {
-						const lineText = doc.line(lineNo).text;
-
-						lineContent = lineText.trimStart();
-
-						let trimmed = lineText.length - lineContent.length;
-
-						if (
-							!sameLine &&
-							lineNo === endLine.number &&
-							selection.to - endLine.from < trimmed
-						) {
-							// FIXME: this is not the actual behavior in Helix.
-							trimmed = selection.to - endLine.from;
-						}
-
-						removed += trimmed;
-					}
-
-					content += lineContent;
-					content += lineNo === endLine.number ? "" : " ";
-				}
-
-				const newTo = sameLine
-					? selection.to
-					: selection.to -
-						removed -
-						(endLine.number - startLine.number) *
-							(view.state.lineBreak.length - 1);
-
-				view.dispatch({
-					changes: {
-						from: startLine.from,
-						to: endLine.to,
-						insert: content,
-					},
-					selection:
-						selection.anchor > selection.head
-							? EditorSelection.range(newTo, selection.from)
-							: EditorSelection.range(selection.from, newTo),
-				});
+				joinLines(view, false);
 			},
 		},
 		["Alt-J"]: {
 			checkpoint: true,
 			command(view) {
 				// like J, but select the inserted spaces
-				// FIXME: multiple
-				const selection = view.state.selection.main;
-
-				const { doc } = view.state;
-
-				const startLine = doc.lineAt(selection.from);
-
-				if (startLine.number >= doc.lines) {
-					return;
-				}
-
-				let endLine = doc.lineAt(selection.to);
-
-				if (endLine.number === startLine.number) {
-					endLine = doc.line(startLine.number + 1);
-				}
-
-				let content = "";
-				const spaceOffsets: number[] = [];
-
-				for (
-					let lineNo = startLine.number;
-					lineNo <= endLine.number;
-					lineNo++
-				) {
-					const lineContent =
-						lineNo === startLine.number
-							? startLine.text
-							: doc.line(lineNo).text.trimStart();
-
-					content += lineContent;
-
-					if (lineNo !== endLine.number) {
-						spaceOffsets.push(content.length);
-						content += " ";
-					}
-				}
-
-				const ranges = spaceOffsets.map((offset) =>
-					EditorSelection.range(
-						startLine.from + offset,
-						startLine.from + offset + 1,
-					),
-				);
-
-				if (ranges.length === 0) {
-					return;
-				}
-
-				view.dispatch({
-					changes: {
-						from: startLine.from,
-						to: endLine.to,
-						insert: content,
-					},
-					selection: EditorSelection.create(ranges, ranges.length - 1),
-				});
+				joinLines(view, true);
 			},
 		},
 		["MacAltShift-KeyJ"]: "Alt-J",

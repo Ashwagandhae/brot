@@ -20,6 +20,11 @@ export async function getPlatformName() {
   return $platform;
 }
 
+/** the platform name if getPlatformName has resolved anywhere already */
+export function cachedPlatformName(): Platform {
+  return $platform;
+}
+
 export function isTauri(): boolean {
   return !!(window as unknown as any).__TAURI_INTERNALS__;
 }

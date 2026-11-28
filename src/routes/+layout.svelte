@@ -139,7 +139,22 @@
     },
   });
 
+
   let paletteActive: boolean = $state(false);
+
+  // ignoreAutoFocus exists so a note mounting during the pinned-window
+  // search summon doesn't steal focus from the search input; it must not
+  // outlive the search, or every later remount (e.g. the refresh after a
+  // sync) silently skips refocusing the editor
+  $effect(() => {
+    if (!paletteActive) {
+      focusState.update((f) => {
+        if (!f.ignoreAutoFocus) return f;
+        f.ignoreAutoFocus = false;
+        return f;
+      });
+    }
+  });
   let runAction: (action: ParsedPartialAction) => void = $state(() => {});
   let search: () => void = $state(() => {});
   let openComponentPalette: OpenComponentPalette = $state(() => {});

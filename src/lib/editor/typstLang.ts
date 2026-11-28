@@ -7,8 +7,8 @@ import { TypstParser } from "./typstParser";
 import { typstHighlight } from "./typstHighlight";
 import { EditorState, Prec } from "@codemirror/state";
 
-export async function typst(): Promise<LanguageSupport> {
-	const parser = await TypstParser.create(typstHighlight);
+export function typst(): LanguageSupport {
+	const parser = TypstParser.create(typstHighlight);
 	const updateListener = parser.updateListener();
 
 	const data = defineLanguageFacet();

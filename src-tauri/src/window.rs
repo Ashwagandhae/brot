@@ -3,7 +3,7 @@ use std::str::FromStr;
 
 use objc2::rc::autoreleasepool;
 use tauri::{
-    AppHandle, Manager, PhysicalPosition, PhysicalSize, State, Theme, WebviewWindow, WindowEvent,
+    AppHandle, LogicalPosition, LogicalSize, Manager, State, Theme, WebviewWindow, WindowEvent,
 };
 
 use crate::missed_events::Event;
@@ -194,11 +194,31 @@ pub fn open_and_get_window(
         .unwrap_or_default();
     let window = builder.build().unwrap();
     hide_traffic_lights(&window);
+    let scale = window
+        .available_monitors()
+        .ok()
+        .and_then(|monitors| {
+            monitors.into_iter().find(|monitor| {
+                let pos = *monitor.position();
+                let size = *monitor.size();
+                (pos.x..pos.x + size.width as i32).contains(&window_state.x)
+                    && (pos.y..pos.y + size.height as i32).contains(&window_state.y)
+            })
+        })
+        .or_else(|| window.primary_monitor().ok().flatten())
+        .map(|monitor| monitor.scale_factor())
+        .unwrap_or(1.0);
     window
-        .set_size(PhysicalSize::new(window_state.width, window_state.height))
+        .set_size(LogicalSize::new(
+            window_state.width as f64 / scale,
+            window_state.height as f64 / scale,
+        ))
         .unwrap();
     window
-        .set_position(PhysicalPosition::new(window_state.x, window_state.y))
+        .set_position(LogicalPosition::new(
+            window_state.x as f64 / scale,
+            window_state.y as f64 / scale,
+        ))
         .unwrap();
     window.set_always_on_top(window_state.floating).unwrap();
     window.show().unwrap();

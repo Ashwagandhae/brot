@@ -15,6 +15,8 @@ import {
 	type TreeBuffer,
 } from "@lezer/common";
 // @ts-ignore
+import { TypstWasmParser } from "@codemirror-lang-typst/wasm/typst_syntax.js";
+// @ts-ignore
 import type { TypstWasmParser as TypstWasmParserType } from "@codemirror-lang-typst/wasm/typst_syntax.js";
 import { StateField } from "@codemirror/state";
 import { language } from "@codemirror/language";
@@ -85,7 +87,6 @@ class ChudInput {
 		return this.doc.slice(from, to);
 	}
 }
-let wasmInitPromise: Promise<typeof TypstWasmParserType> | null = null;
 export class TypstParser extends Parser {
 	/// @internal
 	parser: TypstWasmParserType | null;
@@ -117,20 +118,12 @@ export class TypstParser extends Parser {
 		this.parserClass = TypstWasmParser;
 		this.nodeSet = new NodeSet(node_types).extend(highlighting);
 	}
-	static async create(highlighting: NodePropSource) {
-		if (!wasmInitPromise) {
-			wasmInitPromise = (async () => {
-				// we must do this evil hack because https://github.com/sveltejs/kit/issues/15287
-				const module = await import(
-					// @ts-ignore
-					"@codemirror-lang-typst/wasm/typst_syntax.js"
-				);
-
-				return module.TypstWasmParser;
-			})();
-		}
-		let CachedWasmParser = await wasmInitPromise;
-		return new TypstParser(highlighting, CachedWasmParser);
+	// the wasm module is imported statically above: top-level await in its
+	// module graph makes the bundler sequence it before dependents, and ssr
+	// is disabled app-wide so the old dynamic-import workaround for
+	// https://github.com/sveltejs/kit/issues/15287 is no longer needed
+	static create(highlighting: NodePropSource) {
+		return new TypstParser(highlighting, TypstWasmParser);
 	}
 
 	/// Get an update listener for syncing typst parser state with the document

@@ -303,17 +303,25 @@ impl Inner {
 /// certificates don't validate.
 /// To fix, install Mozilla roots and tell libgit2 to use them.
 #[cfg(target_os = "android")]
-fn install_ca_bundle(handle: &AppHandle) {
-    use tauri::Manager;
+fn install_ca_bundle(_handle: &AppHandle) {
+    use foreign_types::ForeignType;
     let result = (|| -> Result<()> {
-        let dir = handle
-            .path()
-            .app_data_dir()
-            .map_err(|e| anyhow!("no app data dir: {e}"))?;
-        std::fs::create_dir_all(&dir)?;
-        let path = dir.join("cacert.pem");
-        std::fs::write(&path, include_bytes!("../certs/cacert.pem"))?;
-        unsafe { git2::opts::set_ssl_cert_file(&path)? };
+        // openssl is built for android with no-stdio, so file
+        // based loading doesn't work, so we load certificates
+        // in-memory
+        let certs = openssl::x509::X509::stack_from_pem(include_bytes!("../certs/cacert.pem"))?;
+        unsafe {
+            libgit2_sys::git_libgit2_init();
+            for cert in &certs {
+                let rc = libgit2_sys::git_libgit2_opts(
+                    libgit2_sys::GIT_OPT_ADD_SSL_X509_CERT as std::os::raw::c_int,
+                    cert.as_ptr(),
+                );
+                if rc != 0 {
+                    return Err(anyhow!("failed to add ca certificate ({rc})"));
+                }
+            }
+        }
         Ok(())
     })();
     if let Err(e) = result {

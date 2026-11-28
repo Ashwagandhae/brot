@@ -180,10 +180,11 @@ function buildPreviewDecorations(view: EditorView): DecorationSet {
 		let pos = area.docRange.from;
 		if (area.isBlock) {
 			pos = area.docRange.to;
-			if (pos >= view.state.doc.length) {
-				continue;
-			}
-			if (view.state.sliceDoc(pos, pos + 1) !== "\n") {
+			// a block preview needs its own line below the block, so skip it
+			// when other content follows on the same line; the end of the
+			// document is fine
+			const atEof = pos >= view.state.doc.length;
+			if (!atEof && view.state.sliceDoc(pos, pos + 1) !== "\n") {
 				continue;
 			}
 		}

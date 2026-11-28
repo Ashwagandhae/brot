@@ -1624,38 +1624,87 @@ export function changeNumber(view: ViewLike, increase: boolean) {
 	);
 }
 
-export function openLine(view: ViewProxy, below: boolean) {
-	let from: number;
-	let cursor: number;
-	let insertText: string;
+/// Joins the lines covered by every selection (helix J / Alt-J). Each
+/// selection spanning one line joins it with the next; spanning several
+/// joins them all. When selectSpaces is set the inserted spaces become
+/// the new selections.
+export function joinLines(view: ViewLike, selectSpaces: boolean) {
+	const { state } = view;
+	const { doc } = state;
 
-	// FIXME: consider multiple selections
-	const selection = cmSelToInternal(view.state.selection.main, view.original);
-
-	if (below) {
-		const line = view.state.doc.lineAt(selection.to);
-		const indent = line.text.match(/^\s*/)?.[0] || "";
-
-		from = line.to;
-		insertText = view.state.lineBreak + indent;
-		cursor = from + insertText.length;
-	} else {
-		const line = view.state.doc.lineAt(selection.from);
-		const indent = line.text.match(/^\s*/)?.[0] || "";
-
-		from = line.from;
-		insertText = indent + view.state.lineBreak;
-		cursor = from + indent.length;
+	// line numbers whose trailing newline collapses into a single space
+	const joinAt = new Set<number>();
+	for (const range of state.selection.ranges) {
+		const startLine = doc.lineAt(range.from);
+		const endLine = doc.lineAt(range.to);
+		if (endLine.number === startLine.number) {
+			if (startLine.number < doc.lines) {
+				joinAt.add(startLine.number);
+			}
+		} else {
+			for (let n = startLine.number; n < endLine.number; n++) {
+				joinAt.add(n);
+			}
+		}
+	}
+	if (joinAt.size === 0) {
+		return;
 	}
 
-	view.dispatch({
-		changes: {
-			from,
-			insert: insertText,
-		},
-		selection: EditorSelection.cursor(cursor),
-		effects: MODE_EFF.INSERT,
+	const specs = [...joinAt]
+		.sort((a, b) => a - b)
+		.map((n) => {
+			const line = doc.line(n);
+			const next = doc.line(n + 1);
+			const whitespace = next.text.match(/^\s*/)?.[0].length ?? 0;
+			return { from: line.to, to: next.from + whitespace, insert: " " };
+		});
+	const changes = state.changes(specs);
+
+	let selection;
+	if (selectSpaces) {
+		const ranges: SelectionRange[] = [];
+		changes.iterChanges((_fromA, _toA, fromB, toB) => {
+			ranges.push(EditorSelection.range(fromB, toB));
+		});
+		selection = EditorSelection.create(ranges, ranges.length - 1);
+	} else {
+		selection = state.selection.map(changes);
+	}
+
+	view.dispatch({ changes, selection });
+}
+
+export function openLine(view: ViewProxy, below: boolean) {
+	const changes = view.state.changeByRange((range) => {
+		const selection = cmSelToInternal(range, view.original);
+		let from: number;
+		let cursor: number;
+		let insertText: string;
+
+		if (below) {
+			const line = view.state.doc.lineAt(selection.to);
+			const indent = line.text.match(/^\s*/)?.[0] || "";
+
+			from = line.to;
+			insertText = view.state.lineBreak + indent;
+			cursor = from + insertText.length;
+		} else {
+			const line = view.state.doc.lineAt(selection.from);
+			const indent = line.text.match(/^\s*/)?.[0] || "";
+
+			from = line.from;
+			insertText = indent + view.state.lineBreak;
+			cursor = from + indent.length;
+		}
+
+		return {
+			changes: { from, insert: insertText },
+			range: EditorSelection.cursor(cursor),
+		};
 	});
+
+	view.dispatch({ ...changes, effects: MODE_EFF.INSERT });
 }
 
 export const countCommands = Object.fromEntries(
@@ -1680,20 +1729,28 @@ export function insertLine(view: ViewLike, below: boolean) {
 
 	const count = mode.type === ModeType.Insert ? 1 : cmdCount(mode);
 	const select = mode.type === ModeType.Select;
+	const insert = view.state.lineBreak.repeat(count);
 
-	// FIXME: handle multiple selections
-	const selection = view.state.selection.main;
-
-	const line = view.state.doc.lineAt(below ? selection.to : selection.from);
-
-	const changes = {
-		from: below ? line.to : line.from,
-		insert: view.state.lineBreak.repeat(count),
-	};
+	const changes = view.state.changeByRange((range) => {
+		const line = view.state.doc.lineAt(below ? range.to : range.from);
+		if (below) {
+			return {
+				changes: { from: line.to, insert },
+				range,
+			};
+		}
+		return {
+			changes: { from: line.from, insert },
+			range: EditorSelection.range(
+				range.anchor + insert.length,
+				range.head + insert.length,
+			),
+		};
+	});
 
 	const resetEffect = select ? MODE_EFF.SELECT : MODE_EFF.NORMAL;
 
-	view.dispatch({ changes, effects: resetEffect });
+	view.dispatch({ ...changes, effects: resetEffect });
 }
 
 export function rotateSelectionContents(view: ViewLike, forward: boolean) {

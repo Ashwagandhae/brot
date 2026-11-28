@@ -45,14 +45,27 @@ pub fn read_settings_file(config_path: &PathBuf) -> Result<Settings> {
 
 pub async fn write_settings(state: &AppState, settings: Settings) -> Result<()> {
     println!("writing settings");
-    tokio::fs::write(
-        state.config_path.join("settings.json"),
-        serde_json::to_string(&settings).unwrap(),
-    )
-    .await?;
+    write_settings_file(&state.config_path, &settings).await?;
     state.git.update_settings(&settings).await;
     (*state.settings.lock().await) = settings;
     Ok(())
+}
+
+// settings.json is parsed at startup with a panic on failure, so a
+// half-written or interleaved write bricks the app; write to a unique
+// temp file and rename, which replaces the file atomically
+pub async fn write_settings_file(
+    config_path: &std::path::Path,
+    settings: &Settings,
+) -> std::io::Result<()> {
+    static COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let tmp = config_path.join(format!(
+        ".settings.json.tmp.{}.{}",
+        std::process::id(),
+        COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+    ));
+    tokio::fs::write(&tmp, serde_json::to_string(settings).unwrap()).await?;
+    tokio::fs::rename(&tmp, config_path.join("settings.json")).await
 }
 
 impl Default for Settings {

@@ -8,7 +8,12 @@
     toggleFold,
     unfoldAll,
   } from "@codemirror/language";
-  import { getPlatformName, isTauri } from "./platform";
+  import {
+    cachedPlatformName,
+    getPlatformName,
+    isTauri,
+    type Platform,
+  } from "./platform";
 
   import { type ActionRegistryManager } from "./actions";
 
@@ -126,13 +131,12 @@
       },
     });
   }
-  onMount(() => {
-    viewPromise = (async () => {
-      view = new EditorView({
-        doc: initContent,
-        extensions: [
-          await typstishLivePreview({
-            helix: (await getPlatformName()) != "android",
+  function createView(platformName: Platform): EditorView {
+    view = new EditorView({
+      doc: initContent,
+      extensions: [
+        typstishLivePreview({
+          helix: platformName != "android",
             linkHandler: (url) => {
               if (isTauri()) {
                 openUrl(url);
@@ -179,7 +183,17 @@
         parent: element,
       });
       return view;
-    })();
+  }
+  onMount(() => {
+    // create the view synchronously whenever the platform is already
+    // known (always true except the very first mount): an editor that
+    // exists by the end of mount cannot lose focus races to later async
+    // work, which is what made refreshes land focus on <body>
+    const cached = cachedPlatformName();
+    viewPromise =
+      cached != null
+        ? Promise.resolve(createView(cached))
+        : getPlatformName().then(createView);
     initRegistry(viewPromise);
   });
   onDestroy(() => {
