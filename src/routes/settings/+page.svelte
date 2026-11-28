@@ -74,11 +74,10 @@
 </script>
 
 <div class="top">
-  <h1>Settings</h1>
   <form onsubmit={updateSettings}>
     <label>
       notes path
-      <textarea bind:value={settings.notesPath}></textarea>
+      <input type="text" bind:value={settings.notesPath} />
     </label>
     <label>
       git remote url (https)
@@ -92,10 +91,10 @@
       git access token
       <input type="password" bind:value={settings.gitToken} />
     </label>
-    <button type="submit">Submit</button>
+    <button type="submit">submit</button>
   </form>
 
-  <h2>Sync</h2>
+  <h2>sync</h2>
   <div class="sync">
     <p class="status status-{$syncStatus}">
       {$syncStatus}
@@ -123,11 +122,11 @@
         </dd>
         <dt>last sync</dt>
         <dd>
-          {ago(syncDetail.lastSyncAt)}
+          {ago(syncDetail.lastSyncAt)}:
           {#if syncDetail.lastSyncError != null}
-            — <span class="error">failed: {syncDetail.lastSyncError}</span>
+            <span class="error">failed: {syncDetail.lastSyncError}</span>
           {:else if syncDetail.lastSyncAt != null}
-            — ok
+            ok
           {/if}
         </dd>
         <dt>last commit</dt>
@@ -160,26 +159,23 @@
         </dd>
       </dl>
     {/if}
-    <button onclick={() => requestSync()}>Sync now</button>
+    <button onclick={() => requestSync()}>sync now</button>
   </div>
 </div>
 
 <style>
   .top {
+    padding: 8px;
     padding-top: var(--topbar-height);
   }
   form {
     display: flex;
     flex-direction: column;
     gap: 8px;
-    max-width: 40em;
   }
   label {
     display: flex;
     flex-direction: column;
-  }
-  .sync {
-    max-width: 40em;
   }
   .status {
     font-weight: bold;
@@ -214,5 +210,26 @@
   ul.files {
     margin: 4px 0 0;
     padding-left: 1.2em;
+  }
+  button {
+    background: var(--back-1);
+    font-size: var(--font-size);
+    padding: 8px;
+    border-radius: 8px;
+    width: 100%;
+  }
+  input {
+    color: var(--text);
+    border: none;
+    background: var(--back-1);
+    font-size: var(--font-size);
+    padding: 8px;
+    border-radius: 8px;
+  }
+  input:focus {
+    background: var(--back-2);
+  }
+  input:active {
+    background: var(--back-3);
   }
 </style>
