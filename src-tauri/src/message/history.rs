@@ -12,11 +12,30 @@ use crate::state::AppState;
 #[serde(rename_all = "camelCase")]
 pub struct HistoryEntry {
     pub commit_id: String,
+    pub path: String,
     #[ts(type = "number")]
     pub time_ms: u64,
     pub summary: String,
     pub added: String,
     pub removed: String,
+}
+
+fn rename_from(commit: &git2::Commit, tracked: &str) -> Option<String> {
+    let trailers = git2::message_trailers_strs(commit.message()?).ok()?;
+    let mut from = None;
+    let mut to = None;
+    for (key, value) in trailers.iter() {
+        match key {
+            "Renamed-From" => from = Some(value.to_owned()),
+            "Renamed-To" => to = Some(value.to_owned()),
+            _ => {}
+        }
+    }
+    if to.as_deref() == Some(tracked) {
+        from
+    } else {
+        None
+    }
 }
 
 pub async fn note_history(state: &AppState, path: String) -> Result<Vec<HistoryEntry>> {
@@ -26,53 +45,62 @@ pub async fn note_history(state: &AppState, path: String) -> Result<Vec<HistoryE
         let mut walk = repo.revwalk()?;
         walk.push_head()?;
         walk.set_sorting(git2::Sort::TIME)?;
-        let file_path = Path::new(&path);
+        let mut tracked = path;
         let mut entries = Vec::new();
         for oid in walk {
             let oid = oid?;
             let commit = repo.find_commit(oid)?;
+            let renamed_from = rename_from(&commit, &tracked);
+            let parent_path = renamed_from.as_deref().unwrap_or(&tracked);
             let blob_id = commit
                 .tree()?
-                .get_path(file_path)
+                .get_path(Path::new(&tracked))
                 .ok()
                 .map(|entry| entry.id());
             let parent_blob_id = match commit.parent(0) {
-                Ok(parent) => parent.tree()?.get_path(file_path).ok().map(|e| e.id()),
+                Ok(parent) => parent
+                    .tree()?
+                    .get_path(Path::new(parent_path))
+                    .ok()
+                    .map(|e| e.id()),
                 Err(_) => None,
             };
-            if blob_id.is_none() || blob_id == parent_blob_id {
-                continue;
+            if blob_id.is_some() && blob_id != parent_blob_id {
+                let old_blob = parent_blob_id.and_then(|id| repo.find_blob(id).ok());
+                let new_blob = blob_id.and_then(|id| repo.find_blob(id).ok());
+                let mut added = String::new();
+                let mut removed = String::new();
+                repo.diff_blobs(
+                    old_blob.as_ref(),
+                    None,
+                    new_blob.as_ref(),
+                    None,
+                    None,
+                    None,
+                    None,
+                    None,
+                    Some(&mut |_delta, _hunk, line: git2::DiffLine| {
+                        let text = String::from_utf8_lossy(line.content());
+                        match line.origin() {
+                            '+' => added.push_str(&text),
+                            '-' => removed.push_str(&text),
+                            _ => {}
+                        }
+                        true
+                    }),
+                )?;
+                entries.push(HistoryEntry {
+                    commit_id: oid.to_string(),
+                    path: tracked.clone(),
+                    time_ms: commit.time().seconds().max(0) as u64 * 1000,
+                    summary: commit.summary().unwrap_or("").to_owned(),
+                    added,
+                    removed,
+                });
             }
-            let old_blob = parent_blob_id.and_then(|id| repo.find_blob(id).ok());
-            let new_blob = blob_id.and_then(|id| repo.find_blob(id).ok());
-            let mut added = String::new();
-            let mut removed = String::new();
-            repo.diff_blobs(
-                old_blob.as_ref(),
-                None,
-                new_blob.as_ref(),
-                None,
-                None,
-                None,
-                None,
-                None,
-                Some(&mut |_delta, _hunk, line: git2::DiffLine| {
-                    let text = String::from_utf8_lossy(line.content());
-                    match line.origin() {
-                        '+' => added.push_str(&text),
-                        '-' => removed.push_str(&text),
-                        _ => {}
-                    }
-                    true
-                }),
-            )?;
-            entries.push(HistoryEntry {
-                commit_id: oid.to_string(),
-                time_ms: commit.time().seconds().max(0) as u64 * 1000,
-                summary: commit.summary().unwrap_or("").to_owned(),
-                added,
-                removed,
-            });
+            if let Some(from) = renamed_from {
+                tracked = from;
+            }
         }
         Ok(entries)
     })

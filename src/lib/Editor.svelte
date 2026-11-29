@@ -70,11 +70,10 @@
   } as const;
 
   function handleHistoryAction(action: HistoryAction) {
-    // chunk navigation is an editor-internal command, the rest are
-    // registry actions registered by NoteView
     if (action === "nextChange" || action === "previousChange") {
       if (view == null) return;
-      const command = action === "nextChange" ? goToNextChunk : goToPreviousChunk;
+      const command =
+        action === "nextChange" ? goToNextChunk : goToPreviousChunk;
       command({ state: view.state, dispatch: view.dispatch });
       return;
     }
@@ -82,7 +81,6 @@
   }
 
   let view: EditorView | null = null;
-  let viewPromise: Promise<EditorView> | null = null;
   let element: HTMLElement;
   let modeInfo: HelixModeInfo | null = $state(null);
 
@@ -145,7 +143,7 @@
       }
     });
   }
-  function initRegistry(editor: Promise<EditorView>) {
+  function initRegistry(editor: EditorView) {
     registry.add({
       getEditor: () => editor,
       toggleFold() {
@@ -271,8 +269,7 @@
     return view;
   }
   onMount(() => {
-    viewPromise = Promise.resolve(createView(getPlatformName()));
-    initRegistry(viewPromise);
+    initRegistry(createView(getPlatformName()));
   });
   onDestroy(() => {
     view?.destroy();
@@ -289,9 +286,6 @@
     outline: none;
   }
 
-  /* a 4px bar at the left edge plus 4px of padding keeps the text at
-     the same spot as the full 8px padding outside history mode; no
-     background, so only the green/red change markers show */
   #view.history :global(.cm-content) {
     padding-left: 4px;
   }

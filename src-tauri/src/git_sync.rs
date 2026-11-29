@@ -223,6 +223,22 @@ impl GitManager {
             Inner::commit_task(inner).await;
         });
     }
+
+    pub async fn pause_commits(&self) -> CommitPause<'_> {
+        CommitPause {
+            _guard: self.inner.op_lock.lock().await,
+        }
+    }
+
+    pub async fn commit_renamed(&self, from: &str, to: &str, pause: CommitPause<'_>) {
+        let message = format!("brot\n\nRenamed-From: {from}\nRenamed-To: {to}\n");
+        Inner::commit_locked(&self.inner, message).await;
+        drop(pause);
+    }
+}
+
+pub struct CommitPause<'a> {
+    _guard: tokio::sync::MutexGuard<'a, ()>,
 }
 
 impl Inner {
@@ -241,15 +257,24 @@ impl Inner {
     }
 
     async fn commit_task(inner: Arc<Inner>) {
+        Self::commit_task_message(inner, "brot".to_owned()).await;
+    }
+
+    async fn commit_task_message(inner: Arc<Inner>, message: String) {
+        let _guard = inner.op_lock.lock().await;
+        Self::commit_locked(&inner, message).await;
+    }
+
+    /// the caller must hold op_lock
+    async fn commit_locked(inner: &Arc<Inner>, message: String) {
         let Some((path, config)) = inner.setup_async().await else {
             inner.clear_timers().await;
             return;
         };
-        let _guard = inner.op_lock.lock().await;
         inner.clear_timers().await;
         let result = tokio::task::spawn_blocking(move || -> Result<SyncStatus> {
             let repo = ensure_repo(&path, &config)?;
-            commit_all(&repo)?;
+            commit_all(&repo, &message)?;
             repo_status(&repo)
         })
         .await;
@@ -269,7 +294,7 @@ impl Inner {
         inner.set_status(SyncStatus::Syncing).await;
         let result = tokio::task::spawn_blocking(move || -> Result<(SyncStatus, bool)> {
             let repo = ensure_repo(&path, &config)?;
-            commit_all(&repo)?;
+            commit_all(&repo, "brot")?;
             let pulled_changes = pull_union(&repo, &config)?;
             push(&repo, &config)?;
             Ok((repo_status(&repo)?, pulled_changes))
@@ -397,7 +422,7 @@ fn is_dirty(repo: &Repository) -> Result<bool> {
     Ok(!repo.statuses(Some(&mut options))?.is_empty())
 }
 
-fn commit_all(repo: &Repository) -> Result<()> {
+fn commit_all(repo: &Repository, message: &str) -> Result<()> {
     if !is_dirty(repo)? {
         return Ok(());
     }
@@ -420,7 +445,7 @@ fn commit_all(repo: &Repository) -> Result<()> {
         Some(&format!("refs/heads/{branch}")),
         &sig,
         &sig,
-        "brot",
+        message,
         &tree,
         &parents,
     )?;

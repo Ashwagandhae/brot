@@ -75,10 +75,8 @@
       },
       focusScrollNote: () => focusNote(true),
       focusNote: () => focusNote(false),
-      focusNoteEnd: async () => {
-        const view = await registry.get("getEditor")?.();
-        if (view == null) return;
-        view.focus();
+      focusNoteEnd: () => {
+        registry.get("getEditor")?.().focus();
       },
       copyUrl: () => {
         navigator.clipboard.writeText(pathToUrl(path));
@@ -101,13 +99,11 @@
           return;
         }
         if (editor == null) return;
-        // start at the newest entry whose content differs from the
-        // current text, so opening history always shows a change
         const entries = await historyEntries();
         const current = editor.getContent();
         for (let index = 0; index < entries.length; index++) {
           const content = await msg("getNoteAtCommit", {
-            path,
+            path: entries[index].path,
             commitId: entries[index].commitId,
           });
           if (content != null && content !== current) {
@@ -158,7 +154,7 @@
     if (editor == null || entries.length === 0) return;
     index = Math.max(0, Math.min(entries.length - 1, index));
     const content = await msg("getNoteAtCommit", {
-      path,
+      path: entries[index].path,
       commitId: entries[index].commitId,
     });
     if (content == null) return;
@@ -211,7 +207,6 @@
     if (note != null) {
       initContent = note.content;
       await tick();
-      await registry.get("getEditor")?.();
       if (autofocus && !$focusState.ignoreAutoFocus) {
         focusNote(false);
       }
@@ -251,9 +246,9 @@
     saved = false;
   }
 
-  async function handleSelectionChange() {
+  function handleSelectionChange() {
     if (note == null) return;
-    let editor = await registry.get("getEditor")?.();
+    let editor = registry.get("getEditor")?.();
     if (editor == null) return;
   }
 
@@ -279,12 +274,9 @@
     );
   }
 
-  async function focusNote(scroll: boolean) {
+  function focusNote(scroll: boolean) {
     console.log("focusing note");
-    let editor = await registry.get("getEditor")?.();
-    if (editor != null) {
-      editor.focus();
-    }
+    registry.get("getEditor")?.().focus();
 
     if (scroll) {
       element?.scrollIntoView();
@@ -293,20 +285,14 @@
 
   $effect(() => {
     if (!focused) {
-      (async () => {
-        let editor = await registry.get("getEditor")?.();
-        editor?.contentDOM.blur();
-      })();
+      registry.get("getEditor")?.().contentDOM.blur();
     }
   });
 
   let lastMinimized = false;
   $effect(() => {
     if (!minimized && lastMinimized && focused) {
-      setTimeout(() => {
-        // need to set timeout because editorview is created async
-        focusNote(false);
-      }, 0);
+      focusNote(false);
     }
     lastMinimized = minimized;
   });

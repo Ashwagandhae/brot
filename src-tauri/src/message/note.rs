@@ -73,8 +73,15 @@ pub async fn update_path(
         let Some(note) = read_note(state, &current_path).await? else {
             bail!("note does not exist")
         };
+        // prevent auto commit from running between the file operations and trailer commit,
+        // so that rename isn't lost in a normal commit
+        let pause = state.git.pause_commits().await;
         write_note(state, &new_path, note).await?;
         delete_note(state, &current_path).await?;
+        state
+            .git
+            .commit_renamed(&current_path, &new_path, pause)
+            .await;
     }
     Ok(new_path)
 }

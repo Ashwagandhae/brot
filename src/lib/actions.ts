@@ -57,7 +57,7 @@ export const actions = {
 
 export type ActionRegistry = BuildActions & {
 	getNoteTitle?: () => string | null;
-	getEditor?: () => Promise<EditorView>;
+	getEditor?: () => EditorView;
 };
 
 // contains the key mapped to a generator of lists of different sets of arguments to construct the PartialActionFilters
