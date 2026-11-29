@@ -8,6 +8,7 @@
     toggleFold,
     unfoldAll,
   } from "@codemirror/language";
+  import { currentPosition } from "./geo";
   import { getPlatformName, isTauri, type Platform } from "./platform";
 
   import { type ActionRegistryManager } from "./actions";
@@ -191,6 +192,16 @@
       redo() {
         if (view == null) return;
         helixRedo(view);
+      },
+      async insertLocationMetadata() {
+        if (view == null) return;
+        const position = await currentPosition();
+        if (position == null) return;
+        view.dispatch(
+          view.state.replaceSelection(
+            `#metadata((lat: ${position.lat}, lon: ${position.lon}))`,
+          ),
+        );
       },
     });
   }

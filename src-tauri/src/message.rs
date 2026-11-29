@@ -29,6 +29,7 @@ pub mod file_derived;
 pub mod file_manager;
 pub mod history;
 pub mod locater;
+pub mod location;
 pub mod note;
 pub mod palette;
 pub mod palette_action;
@@ -115,6 +116,10 @@ pub enum ClientMessage {
     GetClipboardHtml,
     GitSync,
     GitCommit,
+    SetLocation {
+        lat: f64,
+        lon: f64,
+    },
     GetGitStatus,
     GetGitSyncDetail,
     #[serde(rename_all = "camelCase")]
@@ -156,6 +161,7 @@ pub enum ServerMessage {
     GetClipboardHtml(Option<String>),
     GitSync,
     GitCommit,
+    SetLocation,
     GetGitStatus(SyncStatus),
     GetGitSyncDetail(SyncDetail),
     PreviewerUpdateSource(PreviewerResult),
@@ -278,6 +284,10 @@ pub async fn handle_message(message: ClientMessage, state: &AppState) -> Result<
         GitCommit => {
             state.git.request_commit();
             Ok(ServerMessage::GitCommit)
+        }
+        SetLocation { lat, lon } => {
+            state.git.set_location(lat, lon).await;
+            Ok(ServerMessage::SetLocation)
         }
         GetGitStatus => Ok(ServerMessage::GetGitStatus(state.git.status().await)),
         GetGitSyncDetail => Ok(ServerMessage::GetGitSyncDetail(state.git.detail().await)),

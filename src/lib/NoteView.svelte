@@ -313,11 +313,20 @@
   class:focused
   style="--font-size: {editorFontSize}px"
 >
-  <div class="topBar" class:window={$platform == "window"}>
+  <div
+    class="topBar"
+    class:window={$platform == "window"}
+    class:located={historyView?.entries[historyView.index].location != null}
+  >
     <button class="titleBack" onclick={editTitle}>
       <Title {path} level={2}></Title>
     </button>
     {#if historyView != null}
+      {#if historyView.entries[historyView.index].location != null}
+        <span class="historyLocation">
+          {historyView.entries[historyView.index].location}
+        </span>
+      {/if}
       <span class="historyTime">
         {formatCommitTimes(historyView.entries)[historyView.index]}
       </span>
@@ -419,6 +428,26 @@
     color: var(--text-weak);
     white-space: nowrap;
     padding: 0 3px;
+  }
+
+  /* only takes space the title and date leave over, and gets cut off
+     at the end when that is not enough */
+  .historyLocation {
+    flex: 1 1 0;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    text-align: right;
+    font-family: var(--font);
+    font-size: var(--font-size);
+    color: var(--text-weak);
+  }
+
+  /* with a location shown it is the location that absorbs the free
+     space, so the title keeps its natural width instead of growing */
+  .topBar.located .titleBack {
+    flex: 0 1 auto;
   }
 
   button.minimize {

@@ -4,6 +4,7 @@
   import "@fontsource-variable/jetbrains-mono";
 
   import { errorMessage } from "$lib/error";
+  import { reportLocation } from "$lib/geo";
   import { openExternal, platform, updateWindowState } from "$lib/platform";
   import "../global.css";
 
@@ -72,10 +73,14 @@
       },
     });
     tagConfigs = await msg("getTagConfigs");
+    reportLocation();
+    locationInterval = setInterval(reportLocation, 5 * 60 * 1000);
   });
+  let locationInterval: ReturnType<typeof setInterval> | undefined;
   onDestroy(() => {
     unlisten();
     unlistenSync();
+    clearInterval(locationInterval);
   });
 
   let title: string | null = $derived.by(() => {
@@ -132,7 +137,6 @@
       requestSync();
     },
   });
-
 
   let paletteActive: boolean = $state(false);
 

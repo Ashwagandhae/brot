@@ -53,6 +53,7 @@ export const actions = {
 	undo: [],
 	redo: [],
 	saveAndCommit: [],
+	insertLocationMetadata: [],
 } as const;
 
 export type ActionRegistry = BuildActions & {

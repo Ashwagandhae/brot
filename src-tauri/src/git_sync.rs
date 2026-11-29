@@ -99,6 +99,9 @@ struct Inner {
     status: Mutex<SyncStatus>,
     timers: Mutex<Timers>,
     last_sync: Mutex<Option<LastSync>>,
+    /// the device's last reported position, recorded as trailers on
+    /// every commit
+    location: Mutex<Option<(f64, f64)>>,
     /// serializes all git operations
     op_lock: Mutex<()>,
     handle: AppHandle,
@@ -117,6 +120,7 @@ impl GitManager {
                     editing_since: None,
                 }),
                 last_sync: Mutex::new(None),
+                location: Mutex::new(None),
                 op_lock: Mutex::new(()),
                 handle,
             }),
@@ -224,6 +228,14 @@ impl GitManager {
         });
     }
 
+    pub async fn set_location(&self, lat: f64, lon: f64) {
+        *self.inner.location.lock().await = Some((lat, lon));
+    }
+
+    pub async fn location(&self) -> Option<(f64, f64)> {
+        *self.inner.location.lock().await
+    }
+
     pub async fn pause_commits(&self) -> CommitPause<'_> {
         CommitPause {
             _guard: self.inner.op_lock.lock().await,
@@ -267,6 +279,7 @@ impl Inner {
 
     /// the caller must hold op_lock
     async fn commit_locked(inner: &Arc<Inner>, message: String) {
+        let message = with_geo_trailers(message, *inner.location.lock().await);
         let Some((path, config)) = inner.setup_async().await else {
             inner.clear_timers().await;
             return;
@@ -292,9 +305,10 @@ impl Inner {
         let _guard = inner.op_lock.lock().await;
         inner.clear_timers().await;
         inner.set_status(SyncStatus::Syncing).await;
+        let message = with_geo_trailers("brot".to_owned(), *inner.location.lock().await);
         let result = tokio::task::spawn_blocking(move || -> Result<(SyncStatus, bool)> {
             let repo = ensure_repo(&path, &config)?;
-            commit_all(&repo, "brot")?;
+            commit_all(&repo, &message)?;
             let pulled_changes = pull_union(&repo, &config)?;
             push(&repo, &config)?;
             Ok((repo_status(&repo)?, pulled_changes))
@@ -420,6 +434,23 @@ fn is_dirty(repo: &Repository) -> Result<bool> {
     let mut options = git2::StatusOptions::new();
     options.include_untracked(true);
     Ok(!repo.statuses(Some(&mut options))?.is_empty())
+}
+
+/// appends the device position as a Geo-Lat/Geo-Lon trailer block
+fn with_geo_trailers(message: String, location: Option<(f64, f64)>) -> String {
+    let Some((lat, lon)) = location else {
+        return message;
+    };
+    let mut out = message;
+    if !out.ends_with('\n') {
+        out.push('\n');
+    }
+    if !out.contains("\n\n") {
+        // no trailer block yet: start one
+        out.push('\n');
+    }
+    out.push_str(&format!("Geo-Lat: {lat}\nGeo-Lon: {lon}\n"));
+    out
 }
 
 fn commit_all(repo: &Repository, message: &str) -> Result<()> {

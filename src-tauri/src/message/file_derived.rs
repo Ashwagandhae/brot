@@ -26,6 +26,7 @@ pub struct FileDerived {
     pin_config: SingleFileConfig<Vec<String>>,
     actions_config: SingleFileConfig<Actions>,
     tag_configs: TagConfigs,
+    locations: Locations,
     paths: HashSet<String>,
 }
 
@@ -35,6 +36,7 @@ impl FileDerived {
             pin_config: SingleFileConfig::new("pin"),
             actions_config: SingleFileConfig::new("action"),
             tag_configs: TagConfigs::new(),
+            locations: Locations::new(),
             paths: HashSet::new(),
         }
     }
@@ -46,6 +48,9 @@ impl FileDerived {
     }
     pub fn tag_configs(&self) -> &HashMap<Vec<String>, TagConfig> {
         &self.tag_configs.0
+    }
+    pub fn locations(&self) -> &HashMap<String, NamedLocation> {
+        &self.locations.0
     }
     pub fn paths(&self) -> &HashSet<String> {
         &self.paths
@@ -60,6 +65,7 @@ impl FileUpdateWatcher for FileDerived {
         let pin_action = self.pin_config.add_file_action(path, contents).await?;
         let actions_action = self.actions_config.add_file_action(path, contents).await?;
         let tag_action = self.tag_configs.add_file_action(path, contents).await?;
+        let location_action = self.locations.add_file_action(path, contents).await?;
         let path = path.to_owned();
         Ok(Some(move |sel: &mut FileDerived| {
             sel.paths.insert(path);
@@ -72,12 +78,16 @@ impl FileUpdateWatcher for FileDerived {
             if let Some(tag_action) = tag_action {
                 tag_action(&mut sel.tag_configs)
             }
+            if let Some(location_action) = location_action {
+                location_action(&mut sel.locations)
+            }
         }))
     }
     fn remove_file_action(&self, path: &str) -> Option<impl FnOnce(&mut Self) + 'static> {
         let pin_action = self.pin_config.remove_file_action(path);
         let actions_action = self.actions_config.remove_file_action(path);
         let tag_action = self.tag_configs.remove_file_action(path);
+        let location_action = self.locations.remove_file_action(path);
         let path = path.to_owned();
         Some(move |sel: &mut FileDerived| {
             sel.paths.remove(&path);
@@ -89,6 +99,9 @@ impl FileUpdateWatcher for FileDerived {
             }
             if let Some(tag_action) = tag_action {
                 tag_action(&mut sel.tag_configs)
+            }
+            if let Some(location_action) = location_action {
+                location_action(&mut sel.locations)
             }
         })
     }
@@ -131,15 +144,95 @@ impl TagConfigs {
     }
 }
 
-fn parse_starts_with_config(path: &str) -> Option<Vec<TitleWord>> {
+fn parse_tagged_title(path: &str, tag: &str) -> Option<Vec<TitleWord>> {
     if let [TitleWord::Tag(first), rest @ ..] = parse_title_words(path).as_slice() {
         if let [first_tag_part] = &first[..] {
-            if first_tag_part == "cfg" {
+            if first_tag_part == tag {
                 return Some(rest.to_vec());
             }
         }
     }
     None
+}
+
+fn parse_starts_with_config(path: &str) -> Option<Vec<TitleWord>> {
+    parse_tagged_title(path, "cfg")
+}
+
+#[derive(Deserialize, Clone, Debug)]
+pub struct LocationNoteMeta {
+    lat: f64,
+    lon: f64,
+    radius: Option<f64>,
+    name: Option<String>,
+}
+
+#[derive(Debug, Clone)]
+pub struct NamedLocation {
+    pub name: String,
+    pub lat: f64,
+    pub lon: f64,
+    pub radius: f64,
+}
+
+#[derive(Debug, Clone)]
+pub struct Locations(HashMap<String, NamedLocation>);
+
+impl Locations {
+    fn new() -> Self {
+        Self(HashMap::new())
+    }
+}
+
+/// the default place name from a @location note's title
+fn parse_location_title(path: &str) -> Option<String> {
+    let rest = parse_tagged_title(path, "location")?;
+    let name = rest
+        .iter()
+        .filter_map(|word| match word {
+            TitleWord::Content(word) => Some(word.as_str()),
+            TitleWord::Tag(_) => None,
+        })
+        .collect::<Vec<_>>()
+        .join(" ");
+    (!name.is_empty()).then_some(name)
+}
+
+impl FileUpdateWatcher for Locations {
+    async fn add_file_action(
+        &self,
+        path: &str,
+        contents: &LazyFile,
+    ) -> Result<Option<impl FnOnce(&mut Self) + 'static>> {
+        let Some(default_name) = parse_location_title(path) else {
+            return Ok(None);
+        };
+        let Some(contents) = contents.get().await? else {
+            return Ok(None);
+        };
+        let Some(meta) = extract_first_metadata::<LocationNoteMeta>(contents) else {
+            return Ok(None);
+        };
+        let path = path.to_owned();
+        Ok(Some(move |sel: &mut Locations| {
+            sel.0.insert(
+                path,
+                NamedLocation {
+                    name: meta.name.unwrap_or(default_name),
+                    lat: meta.lat,
+                    lon: meta.lon,
+                    radius: meta.radius.unwrap_or(200.0),
+                },
+            );
+        }))
+    }
+    fn remove_file_action(&self, path: &str) -> Option<impl FnOnce(&mut Self) + 'static> {
+        parse_location_title(path)?;
+        let path = path.to_owned();
+        Some(move |sel: &mut Locations| {
+            sel.0.remove(&path);
+        })
+    }
 }
 
 fn parse_tag_config_title(path: &str) -> Option<Vec<String>> {

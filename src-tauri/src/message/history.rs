@@ -5,6 +5,8 @@ use git2::{Oid, Repository};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
+use crate::message::file_derived::NamedLocation;
+use crate::message::location::location_name;
 use crate::state::AppState;
 
 #[derive(Serialize, Deserialize, TS, Clone)]
@@ -18,6 +20,24 @@ pub struct HistoryEntry {
     pub summary: String,
     pub added: String,
     pub removed: String,
+    /// short display name of where the commit was made, from its
+    /// Geo-Lat/Geo-Lon trailers
+    pub location: Option<String>,
+}
+
+/// the coordinates recorded in a commit's Geo-Lat/Geo-Lon trailers
+fn geo_trailers(commit: &git2::Commit) -> Option<(f64, f64)> {
+    let trailers = git2::message_trailers_strs(commit.message()?).ok()?;
+    let mut lat = None;
+    let mut lon = None;
+    for (key, value) in trailers.iter() {
+        match key {
+            "Geo-Lat" => lat = value.parse().ok(),
+            "Geo-Lon" => lon = value.parse().ok(),
+            _ => {}
+        }
+    }
+    Some((lat?, lon?))
 }
 
 fn rename_from(commit: &git2::Commit, tracked: &str) -> Option<String> {
@@ -40,6 +60,15 @@ fn rename_from(commit: &git2::Commit, tracked: &str) -> Option<String> {
 
 pub async fn note_history(state: &AppState, path: String) -> Result<Vec<HistoryEntry>> {
     let repo_path = state.git.repo_path().context("no notes repo")?;
+    let current_location = state.git.location().await;
+    let named_locations: Vec<NamedLocation> = state
+        .file_manager
+        .derived()
+        .await?
+        .locations()
+        .values()
+        .cloned()
+        .collect();
     tokio::task::spawn_blocking(move || {
         let repo = Repository::open(&repo_path)?;
         let mut walk = repo.revwalk()?;
@@ -96,6 +125,9 @@ pub async fn note_history(state: &AppState, path: String) -> Result<Vec<HistoryE
                     summary: commit.summary().unwrap_or("").to_owned(),
                     added,
                     removed,
+                    location: geo_trailers(&commit).map(|coords| {
+                        location_name(coords, current_location, &named_locations)
+                    }),
                 });
             }
             if let Some(from) = renamed_from {
