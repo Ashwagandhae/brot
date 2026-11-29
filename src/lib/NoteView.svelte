@@ -18,6 +18,13 @@
   import TitleOutputDisplay from "./TitleOutputDisplay.svelte";
   import { TagSuggestionProvider } from "./suggestion";
   import { getFocusStateContext } from "./focus";
+  import type { HistoryEntry } from "../../src-tauri/bindings/HistoryEntry";
+  import HistoryPalette from "./HistoryPalette.svelte";
+  import {
+    formatCommitTimes,
+    historyDateProvider,
+    historyDiffProvider,
+  } from "./history";
   let {
     path,
     registry = $bindable(),
@@ -64,6 +71,10 @@
         await saveNote();
         saved = true;
       },
+      saveAndCommit: async () => {
+        await registry.get("saveNote")?.();
+        await msg("gitCommit");
+      },
       focusScrollNote: () => focusNote(true),
       focusNote: () => focusNote(false),
       focusNoteEnd: async () => {
@@ -85,8 +96,122 @@
       resetEditorFontSize() {
         editorFontSize = defaultEditorFontSize;
       },
+
+      toggleHistoryMode: async () => {
+        if (historyView != null) {
+          exitHistory();
+          return;
+        }
+        if (editor == null) return;
+        // start at the newest entry whose content differs from the
+        // current text, so opening history always shows a change
+        const entries = await historyEntries();
+        const current = editor.getContent();
+        for (let index = 0; index < entries.length; index++) {
+          const content = await msg("getNoteAtCommit", {
+            path,
+            commitId: entries[index].commitId,
+          });
+          if (content != null && content !== current) {
+            historyView = { entries, index, content };
+            editor.setHistoryOriginal(content);
+            return;
+          }
+        }
+        await showHistoryEntry(entries, 0);
+      },
+      previousHistoryEntry: () => {
+        if (historyView == null) return;
+        showHistoryEntry(historyView.entries, historyView.index + 1);
+      },
+      nextHistoryEntry: () => {
+        if (historyView == null) return;
+        showHistoryEntry(historyView.entries, historyView.index - 1);
+      },
+      previousHistoryDay: () => jumpHistoryDay(1),
+      nextHistoryDay: () => jumpHistoryDay(-1),
+      restoreHistoryEntry: () => {
+        if (historyView == null || editor == null) return;
+        // a plain doc replacement: the autosave and the git manager's
+        // auto-commit record it as a new commit, history stays intact
+        const content = historyView.content;
+        exitHistory();
+        editor.setContent(content);
+      },
+      searchHistoryBefore: () => openHistorySearch("before"),
+      searchHistoryAfter: () => openHistorySearch("after"),
+      searchHistoryDiff: () => openHistorySearch("diff"),
+      searchHistoryDiffMinus: () => openHistorySearch("diffMinus"),
     });
   });
+
+  type HistoryView = {
+    entries: HistoryEntry[];
+    index: number;
+    content: string;
+  };
+  let historyView: HistoryView | null = $state(null);
+
+  async function historyEntries(): Promise<HistoryEntry[]> {
+    return historyView?.entries ?? (await msg("getNoteHistory", { path }));
+  }
+
+  async function showHistoryEntry(entries: HistoryEntry[], index: number) {
+    if (editor == null || entries.length === 0) return;
+    index = Math.max(0, Math.min(entries.length - 1, index));
+    const content = await msg("getNoteAtCommit", {
+      path,
+      commitId: entries[index].commitId,
+    });
+    if (content == null) return;
+    historyView = { entries, index, content };
+    editor.setHistoryOriginal(content);
+  }
+
+  function exitHistory() {
+    historyView = null;
+    editor?.setHistoryOriginal(null);
+  }
+
+  /**
+   * Goes to the closest entry at least one calendar day older
+   * (direction 1, entries are newest first) or newer (direction -1)
+   * than the shown one.
+   */
+  function jumpHistoryDay(direction: 1 | -1) {
+    if (historyView == null) return;
+    const { entries, index } = historyView;
+    const day = (timeMs: number) => new Date(timeMs).setHours(0, 0, 0, 0);
+    const shownDay = day(entries[index].timeMs);
+    for (
+      let i = index + direction;
+      i >= 0 && i < entries.length;
+      i += direction
+    ) {
+      const entryDay = day(entries[i].timeMs);
+      if (direction === 1 ? entryDay < shownDay : entryDay > shownDay) {
+        showHistoryEntry(entries, i);
+        return;
+      }
+    }
+  }
+
+  async function openHistorySearch(
+    kind: "before" | "after" | "diff" | "diffMinus",
+  ) {
+    const entries = await historyEntries();
+    if (entries.length === 0) return;
+    const provider =
+      kind === "before" || kind === "after"
+        ? historyDateProvider(entries, kind)
+        : historyDiffProvider(entries, kind === "diffMinus");
+    componentPaletteContext()(
+      withProps(HistoryPalette<number>, {
+        provider,
+        onpick: (index: number) => showHistoryEntry(entries, index),
+      }),
+    );
+  }
 
   onMount(async () => {
     note = await msg("getNote", { path });
@@ -213,6 +338,11 @@
     <button class="titleBack" onclick={editTitle}>
       <Title {path} level={2}></Title>
     </button>
+    {#if historyView != null}
+      <span class="historyTime">
+        {formatCommitTimes(historyView.entries)[historyView.index]}
+      </span>
+    {/if}
     <div class="tools">
       {#if canMinimize}
         <button
@@ -257,8 +387,8 @@
   }
 
   .content {
-    padding-left: 8px;
-    padding-right: 8px;
+    /* horizontal padding lives in the editor theme's .cm-content, so
+       the history change gutter can occupy it without moving text */
     overflow: scroll;
     position: relative;
     box-sizing: border-box;
@@ -302,6 +432,14 @@
   }
   .titleBack::-webkit-scrollbar {
     display: none; /* Safari & Chrome */
+  }
+
+  .historyTime {
+    font-family: var(--code-font);
+    font-size: 12px;
+    color: var(--text-weak);
+    white-space: nowrap;
+    padding: 2px 6px;
   }
 
   button.minimize {

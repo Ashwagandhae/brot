@@ -1,4 +1,5 @@
 import { getContext, setContext } from "svelte";
+import { serverPort } from "./message";
 import type { TagConfigs } from "./tagConfig";
 
 function stripMd(path: string) {
@@ -117,7 +118,7 @@ export function setPathContext(pathContext: PathContext) {
 }
 
 export function pathToUrl(path: string) {
-	return `http://localhost:4242/note?p=${path}`;
+	return `http://localhost:${serverPort}/note?p=${path}`;
 }
 
 export function getPathHues(path: string, tagConfigs: TagConfigs): number[] {

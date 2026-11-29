@@ -42,6 +42,11 @@ export const theme = EditorView.theme(
 			fontFamily: "var(--font-mono)",
 			fontSize: "var(--font-size-mono)",
 			lineHeight: "1.6",
+			// the editor's horizontal breathing room lives here rather
+			// than on NoteView's .content, so the history mode change
+			// gutter can take the left 8px over without shifting text;
+			// 4px vertical matches codemirror's base theme
+			padding: "4px 8px",
 		},
 		"&.cm-focused .cm-cursor": {
 			borderLeftColor: "oklch(1 0 0)",

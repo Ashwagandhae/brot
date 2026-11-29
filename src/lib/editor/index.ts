@@ -1,14 +1,6 @@
-import {
-	bracketMatching,
-	foldGutter,
-	syntaxHighlighting,
-} from "@codemirror/language";
+import { bracketMatching, syntaxHighlighting } from "@codemirror/language";
 import { EditorSelection, type StateCommand } from "@codemirror/state";
-import {
-	history,
-	insertNewlineAndIndent,
-	insertNewlineKeepIndent,
-} from "@codemirror/commands";
+import { history } from "@codemirror/commands";
 import { highlightSpecialChars, drawSelection, keymap } from "@codemirror/view";
 import { Prec, EditorState, type Extension } from "@codemirror/state";
 import { EditorView } from "codemirror";
@@ -41,7 +33,7 @@ import {
 } from "./copySelection";
 import { pasteHtml, pasteMarkdown, pasteRich } from "./pasteSelection";
 import { syntaxNodeFoldService } from "./fold";
-import { helix, helixModeInfo } from "./helix/lib";
+import { helix, helixModeInfo, type HistoryAction } from "./helix/lib";
 import { commands, type TypableCommand } from "./helix/lib";
 
 export type Options = {
@@ -49,6 +41,7 @@ export type Options = {
 	imeKeys?: boolean;
 	linkHandler: (url: string) => void;
 	commands?: TypableCommand[];
+	history?: (action: HistoryAction) => void;
 };
 
 export function typstishLivePreview(options: Options): Extension {
@@ -78,9 +71,6 @@ export function typstishLivePreview(options: Options): Extension {
 	const res = [
 		highlightSpecialChars(),
 		history(),
-		// replaces the built-in selection layer: draws primary/secondary
-		// selection rectangles with newline-clamped geometry so selecting
-		// a newline doesn't paint a band over the next line
 		helixSelectionLayers,
 		drawSelection(),
 		typst(),
@@ -108,6 +98,7 @@ export function typstishLivePreview(options: Options): Extension {
 						html: pasteHtml,
 						markdown: pasteMarkdown,
 					},
+					history: options.history,
 				}),
 				commands.of(options.commands ?? []),
 			]),

@@ -398,6 +398,93 @@ type CheckpointCommandDef<M> = {
 type ExplicitCommandDef<M> = SimpleCommand<M> | CheckpointCommandDef<M>;
 type CommandDef<M> = ExplicitCommandDef<M> | string;
 
+/**
+ * Undoes `count` checkpoints of the helix edit history. Exposed for
+ * external undo UI (like app-level actions); the `u` keybinding also
+ * runs through here.
+ */
+export function helixUndo(
+	view: EditorView,
+	count = 1,
+	extraEffects: StateEffect<unknown>[] = [],
+) {
+	const { checkpoints, cursor } = view.state.field(historyField);
+
+	const state = checkpoints[cursor + count];
+
+	if (!state) {
+		return;
+	}
+
+	view.dispatch({
+		changes: {
+			from: 0,
+			to: view.state.doc.length,
+			insert: state.doc,
+		},
+		selection: state.selection,
+		effects: [
+			historyEffect.of({
+				type: "move",
+				offset: count,
+				head: view.state,
+			}),
+			...extraEffects,
+		],
+		scrollIntoView: true,
+	});
+}
+
+/**
+ * Redoes `count` checkpoints of the helix edit history; the `U`
+ * keybinding also runs through here.
+ */
+export function helixRedo(
+	view: EditorView,
+	count = 1,
+	extraEffects: StateEffect<unknown>[] = [],
+) {
+	const { checkpoints, cursor, head } = view.state.field(historyField);
+
+	const nextCursor = cursor - count;
+
+	const state = nextCursor === -1 ? head : checkpoints[nextCursor];
+
+	if (!state) {
+		return;
+	}
+
+	view.dispatch({
+		changes: {
+			from: 0,
+			to: view.state.doc.length,
+			insert: state.doc,
+		},
+		selection: state.selection,
+		effects: [
+			historyEffect.of({
+				type: "move",
+				offset: -count,
+			}),
+			...extraEffects,
+		],
+		scrollIntoView: true,
+	});
+}
+
+function historyKey(
+	options: Options,
+	action: HistoryAction,
+): SimpleCommand<NonInsertMode> {
+	return (view, mode) => {
+		view.dispatch({
+			effects:
+				mode.type === ModeType.Normal ? MODE_EFF.NORMAL : MODE_EFF.SELECT,
+		});
+		options.history?.(action);
+	};
+}
+
 const helixCommandBindings: (options: Options) => {
 	insert: Record<string, SimpleCommand<ModeState & { type: ModeType.Insert }>>;
 	normal: Record<string, CommandDef<NormalLikeMode>>;
@@ -406,6 +493,8 @@ const helixCommandBindings: (options: Options) => {
 	space: Record<string, CommandDef<NonInsertMode>>;
 	view: Record<string, CommandDef<NonInsertMode>>;
 	copy: Record<string, CommandDef<NonInsertMode>>;
+	paste: Record<string, CommandDef<NonInsertMode>>;
+	history: Record<string, CommandDef<NonInsertMode>>;
 	leftBracket: Record<string, CommandDef<NonInsertMode>>;
 	rightBracket: Record<string, CommandDef<NonInsertMode>>;
 } = (options: Options) => ({
@@ -959,9 +1048,20 @@ const helixCommandBindings: (options: Options) => {
 				effects: overwriteMode(mode, { minor: MinorMode.View }),
 			});
 		},
-		["Y"](view, mode) {
+		["Meta-y"](view, mode) {
 			view.dispatch({
 				effects: overwriteMode(mode, { minor: MinorMode.Copy }),
+			});
+		},
+		["Meta-p"](view, mode) {
+			view.dispatch({
+				effects: overwriteMode(mode, { minor: MinorMode.Paste }),
+			});
+		},
+		["Meta-Shift-p"]: "P",
+		["H"](view, mode) {
+			view.dispatch({
+				effects: overwriteMode(mode, { minor: MinorMode.History }),
 			});
 		},
 		["i"]: {
@@ -1027,61 +1127,10 @@ const helixCommandBindings: (options: Options) => {
 			});
 		},
 		["u"](view, mode) {
-			const { checkpoints, cursor } = view.state.field(historyField);
-
-			const nextCursor = cursor + cmdCount(mode);
-
-			const state = checkpoints[nextCursor];
-
-			if (!state) {
-				return true;
-			}
-
-			view.dispatch({
-				changes: {
-					from: 0,
-					to: view.state.doc.length,
-					insert: state.doc,
-				},
-				selection: state.selection,
-				effects: [
-					historyEffect.of({
-						type: "move",
-						offset: cmdCount(mode),
-						head: view.state,
-					}),
-					resetCount(mode),
-				],
-				scrollIntoView: true,
-			});
+			helixUndo(view, cmdCount(mode), [resetCount(mode)]);
 		},
 		["U"](view, mode) {
-			const { checkpoints, cursor, head } = view.state.field(historyField);
-
-			const nextCursor = cursor - cmdCount(mode);
-
-			const state = nextCursor === -1 ? head : checkpoints[nextCursor];
-
-			if (!state) {
-				return true;
-			}
-
-			view.dispatch({
-				changes: {
-					from: 0,
-					to: view.state.doc.length,
-					insert: state.doc,
-				},
-				selection: state.selection,
-				effects: [
-					historyEffect.of({
-						type: "move",
-						offset: -cmdCount(mode),
-					}),
-					resetCount(mode),
-				],
-				scrollIntoView: true,
-			});
+			helixRedo(view, cmdCount(mode), [resetCount(mode)]);
 		},
 		["x"](view, mode) {
 			function extend(range: SelectionRange) {
@@ -1822,14 +1871,14 @@ const helixCommandBindings: (options: Options) => {
 		},
 	},
 	copy: {
-		["y"](view, mode) {
+		["Space"](view, mode) {
 			options.copySelection?.rich?.(view);
 			view.dispatch({
 				effects:
 					mode.type === ModeType.Normal ? MODE_EFF.NORMAL : MODE_EFF.SELECT,
 			});
 		},
-		["h"](view, mode) {
+		["r"](view, mode) {
 			options.copySelection?.html?.(view);
 			view.dispatch({
 				effects:
@@ -1843,9 +1892,11 @@ const helixCommandBindings: (options: Options) => {
 					mode.type === ModeType.Normal ? MODE_EFF.NORMAL : MODE_EFF.SELECT,
 			});
 		},
-		// uppercase = paste the converse direction; the handlers insert
-		// asynchronously through the checkpoint proxy for one undo step
-		["Y"]: {
+	},
+	// the handlers insert asynchronously through the checkpoint proxy
+	// for one undo step
+	paste: {
+		["Space"]: {
 			checkpoint: true,
 			command(view, mode) {
 				view.dispatch({
@@ -1855,7 +1906,7 @@ const helixCommandBindings: (options: Options) => {
 				options.pasteSelection?.rich?.(view);
 			},
 		},
-		["H"]: {
+		["r"]: {
 			checkpoint: true,
 			command(view, mode) {
 				view.dispatch({
@@ -1865,7 +1916,7 @@ const helixCommandBindings: (options: Options) => {
 				options.pasteSelection?.html?.(view);
 			},
 		},
-		["M"]: {
+		["m"]: {
 			checkpoint: true,
 			command(view, mode) {
 				view.dispatch({
@@ -1875,6 +1926,18 @@ const helixCommandBindings: (options: Options) => {
 				options.pasteSelection?.markdown?.(view);
 			},
 		},
+	},
+	history: {
+		["h"]: historyKey(options, "toggle"),
+		["n"]: historyKey(options, "next"),
+		["p"]: historyKey(options, "previous"),
+		["N"]: historyKey(options, "nextDay"),
+		["P"]: historyKey(options, "previousDay"),
+		["t"]: historyKey(options, "timeBefore"),
+		["T"]: historyKey(options, "timeAfter"),
+		["d"]: historyKey(options, "diff"),
+		["D"]: historyKey(options, "diffMinus"),
+		["r"]: historyKey(options, "restore"),
 	},
 	space: {
 		["y"](view, mode) {
@@ -1995,6 +2058,7 @@ const helixCommandBindings: (options: Options) => {
 				insertLine(view, false);
 			},
 		},
+		["g"]: historyKey(options, "previousChange"),
 	},
 	rightBracket: {
 		...countCommands,
@@ -2004,6 +2068,7 @@ const helixCommandBindings: (options: Options) => {
 				insertLine(view, true);
 			},
 		},
+		["g"]: historyKey(options, "nextChange"),
 	},
 });
 
@@ -2153,6 +2218,12 @@ function toCodemirrorKeymap(
 		const copyCommand = getExplicitCommand(key, keybindings.copy) as
 			| ExplicitCommandDef<NonInsertMode>
 			| undefined;
+		const historyCommand = getExplicitCommand(key, keybindings.history) as
+			| ExplicitCommandDef<NonInsertMode>
+			| undefined;
+		const pasteCommand = getExplicitCommand(key, keybindings.paste) as
+			| ExplicitCommandDef<NonInsertMode>
+			| undefined;
 		const spaceCommand = getExplicitCommand(key, keybindings.space) as
 			| ExplicitCommandDef<NonInsertMode>
 			| undefined;
@@ -2197,6 +2268,10 @@ function toCodemirrorKeymap(
 				result = apply(viewCommand, view, mode);
 			} else if (mode.minor === MinorMode.Copy && copyCommand) {
 				result = apply(copyCommand, view, mode);
+			} else if (mode.minor === MinorMode.Paste && pasteCommand) {
+				result = apply(pasteCommand, view, mode);
+			} else if (mode.minor === MinorMode.History && historyCommand) {
+				result = apply(historyCommand, view, mode);
 			} else if (mode.minor === MinorMode.LeftBracket && leftBracketCommand) {
 				result = apply(leftBracketCommand, view, mode);
 			} else if (mode.minor === MinorMode.RightBracket && rightBracketCommand) {
@@ -2684,9 +2759,6 @@ const exportedResetMode: StateEffect<any> = MODE_EFF.NORMAL;
  */
 export { exportedResetMode as resetMode };
 
-// outside modules must enter the helix package through this module: its
-// import order resolves the lib/state/commands cycle, while importing
-// ./commands directly evaluates state's fields mid-cycle (TDZ errors)
 export { paste, type ViewLike } from "./commands";
 
 export type HelixMajorMode = "normal" | "insert" | "select";
@@ -2700,10 +2772,6 @@ export type HelixModeInfo = {
 	minor: string | null;
 };
 
-/**
- * The current helix mode, for external mode indicators. Returns null when
- * the helix extension isn't part of the state.
- */
 export function helixModeInfo(state: EditorState): HelixModeInfo | null {
 	const mode = state.field(modeField, false);
 
@@ -2747,6 +2815,10 @@ function minorModeLabel(mode: ModeState): string | null {
 			return "view";
 		case MinorMode.Copy:
 			return "copy";
+		case MinorMode.Paste:
+			return "paste";
+		case MinorMode.History:
+			return "history";
 		default:
 			return null;
 	}
@@ -2856,28 +2928,34 @@ export interface Options {
 	 */
 	imeKeys?: boolean;
 
-	/**
-	 * Handlers for the `Y` copy minor mode: `Y y` copies the selection as
-	 * rich clipboard content, `Y h` as raw HTML text, `Y m` as markdown.
-	 */
 	copySelection?: {
 		rich?: (view: EditorView) => void;
 		html?: (view: EditorView) => void;
 		markdown?: (view: EditorView) => void;
 	};
 
-	/**
-	 * Handlers for pasting in the `Y` copy minor mode: `Y Y` converts the
-	 * clipboard's rich content, `Y H` its text as HTML, `Y M` its text as
-	 * markdown. Handlers receive the checkpoint view proxy, so the whole
-	 * paste is one undo step.
-	 */
 	pasteSelection?: {
 		rich?: (view: ViewLike) => void;
 		html?: (view: ViewLike) => void;
 		markdown?: (view: ViewLike) => void;
 	};
+
+	history?: (action: HistoryAction) => void;
 }
+
+export type HistoryAction =
+	| "toggle"
+	| "next"
+	| "previous"
+	| "nextDay"
+	| "previousDay"
+	| "nextChange"
+	| "previousChange"
+	| "timeBefore"
+	| "timeAfter"
+	| "diff"
+	| "diffMinus"
+	| "restore";
 
 /**
  * Editor configuration.

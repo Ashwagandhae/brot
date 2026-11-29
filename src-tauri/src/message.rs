@@ -8,6 +8,7 @@ use ts_rs::TS;
 
 use crate::message::action::{Actions, PartialActionFilter};
 use crate::message::file_derived::TagConfig;
+use crate::message::history::{HistoryEntry, note_at_commit, note_history};
 use crate::message::note::update_path;
 use crate::message::palette::{create_palette, delete_palette, search_palette};
 use crate::message::palette_action::{Matched, PaletteAction};
@@ -26,6 +27,7 @@ use anyhow::{Context, Result};
 pub mod action;
 pub mod file_derived;
 pub mod file_manager;
+pub mod history;
 pub mod locater;
 pub mod note;
 pub mod palette;
@@ -62,6 +64,15 @@ pub enum ClientMessage {
     #[serde(rename_all = "camelCase")]
     CreateNote {
         title: String,
+    },
+    #[serde(rename_all = "camelCase")]
+    GetNoteHistory {
+        path: String,
+    },
+    #[serde(rename_all = "camelCase")]
+    GetNoteAtCommit {
+        path: String,
+        commit_id: String,
     },
     #[serde(rename_all = "camelCase")]
     CreatePalette {
@@ -103,6 +114,7 @@ pub enum ClientMessage {
     },
     GetClipboardHtml,
     GitSync,
+    GitCommit,
     GetGitStatus,
     GetGitSyncDetail,
     #[serde(rename_all = "camelCase")]
@@ -128,6 +140,8 @@ pub enum ServerMessage {
     UpdateNote,
     UpdatePath(Option<String>),
     CreateNote(Option<String>),
+    GetNoteHistory(Vec<HistoryEntry>),
+    GetNoteAtCommit(Option<String>),
     Note(Option<Note>),
     CreatePalette(SearcherId),
     SearchPalette(Option<Vec<Matched<PaletteAction>>>),
@@ -141,6 +155,7 @@ pub enum ServerMessage {
     Refresh,
     GetClipboardHtml(Option<String>),
     GitSync,
+    GitCommit,
     GetGitStatus(SyncStatus),
     GetGitSyncDetail(SyncDetail),
     PreviewerUpdateSource(PreviewerResult),
@@ -173,6 +188,12 @@ pub async fn handle_message(message: ClientMessage, state: &AppState) -> Result<
             let path = create_note(state, title).await?;
             Ok(ServerMessage::CreateNote(path))
         }
+        GetNoteHistory { path } => Ok(ServerMessage::GetNoteHistory(
+            note_history(state, path).await?,
+        )),
+        GetNoteAtCommit { path, commit_id } => Ok(ServerMessage::GetNoteAtCommit(
+            note_at_commit(state, path, commit_id).await?,
+        )),
         CreatePalette {
             palette_key,
             filters,
@@ -253,6 +274,10 @@ pub async fn handle_message(message: ClientMessage, state: &AppState) -> Result<
         GitSync => {
             state.git.request_sync();
             Ok(ServerMessage::GitSync)
+        }
+        GitCommit => {
+            state.git.request_commit();
+            Ok(ServerMessage::GitCommit)
         }
         GetGitStatus => Ok(ServerMessage::GetGitStatus(state.git.status().await)),
         GetGitSyncDetail => Ok(ServerMessage::GetGitSyncDetail(state.git.detail().await)),

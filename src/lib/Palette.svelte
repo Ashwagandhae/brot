@@ -88,6 +88,9 @@
       if (event.key == "Escape") {
         handleFinish(null);
       }
+      // a key the editor consumed (like cmd+y entering copy mode)
+      // must not also fire a configured shortcut
+      if (event.defaultPrevented) return;
       let action = mapper(event);
       if (action == null) return;
       let actionParsed = parsePartialAction(action);

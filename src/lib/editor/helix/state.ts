@@ -107,7 +107,11 @@ function minorModeStr(minor: MinorMode) {
 		case MinorMode.View:
 			return "z";
 		case MinorMode.Copy:
-			return "Y";
+			return "⌘y";
+		case MinorMode.Paste:
+			return "⌘p";
+		case MinorMode.History:
+			return "H";
 		default: {
 			if (process.env.NODE_ENV === "development") {
 				throw new Error("Unexpected mode");

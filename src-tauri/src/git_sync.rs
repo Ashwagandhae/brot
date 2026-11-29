@@ -206,10 +206,21 @@ impl GitManager {
         });
     }
 
+    pub fn repo_path(&self) -> Option<PathBuf> {
+        self.inner.repo_path.clone()
+    }
+
     pub fn request_sync(&self) {
         let inner = self.inner.clone();
         tauri::async_runtime::spawn(async move {
             Inner::sync_task(inner).await;
+        });
+    }
+
+    pub fn request_commit(&self) {
+        let inner = self.inner.clone();
+        tauri::async_runtime::spawn(async move {
+            Inner::commit_task(inner).await;
         });
     }
 }

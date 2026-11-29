@@ -51,7 +51,6 @@
   );
 
   function switchMajor(event: Event, major: HelixMajorMode) {
-    // keep the tap from moving focus out of the editor
     event.preventDefault();
     onswitch(major);
   }
@@ -97,7 +96,6 @@
     justify-content: space-between;
 
     background: var(--back-1);
-    border-top: 1px solid var(--line-color);
     z-index: 100000;
 
     font-family: var(--code-font);

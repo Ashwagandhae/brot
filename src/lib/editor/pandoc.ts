@@ -11,9 +11,6 @@ let pandocPromise: Promise<PandocConvert> | null = null;
 function getPandoc(): Promise<PandocConvert> {
 	if (pandocPromise == null) {
 		pandocPromise = (async () => {
-			// bypass the package's browser entry: it does a bare import of
-			// the wasm, which vite-plugin-wasm would try to instantiate as a
-			// wasm ES module; load the binary as an asset url instead
 			const [{ createPandocInstance }, { default: wasmUrl }] =
 				await Promise.all([
 					import("pandoc-wasm/src/core.js"),
@@ -43,8 +40,6 @@ async function pandocConvert(
 	}
 	return result.stdout;
 }
-
-// ---------------------------------------------------------------- copying
 
 const COPY_FILTER = `
 function CodeBlock(el)
@@ -92,8 +87,6 @@ export async function htmlToMarkdown(html: string): Promise<string> {
 		COPY_FILTER,
 	);
 }
-
-// ---------------------------------------------------------------- pasting
 
 const PASTE_FILTER = `
 -- fix-ups for pasting html/markdown as human-looking typst
@@ -245,7 +238,6 @@ return {
 
 export async function htmlToTypst(html: string): Promise<string> {
 	return await pandocConvert(
-		// smart: curly quotes in the AST instead of \\" escapes in the output
 		{ from: "html+smart", to: "typst" },
 		html,
 		PASTE_FILTER,
@@ -254,7 +246,6 @@ export async function htmlToTypst(html: string): Promise<string> {
 
 export async function markdownToTypst(markdown: string): Promise<string> {
 	return await pandocConvert(
-		// no auto identifiers: they would become <labels> on every heading
 		{
 			from: "gfm-gfm_auto_identifiers+tex_math_dollars+smart",
 			to: "typst",

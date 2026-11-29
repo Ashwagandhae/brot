@@ -20,6 +20,8 @@ export const enum MinorMode {
 	RightBracket = 8,
 	View,
 	Copy,
+	Paste,
+	History,
 }
 
 export const enum SearchMode {

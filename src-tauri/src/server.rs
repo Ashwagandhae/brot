@@ -25,7 +25,13 @@ pub async fn run_server(handle: AppHandle) -> std::io::Result<()> {
             )
             .default_service(web::get().to(fallback_to_index))
     })
-    .bind("127.0.0.1:4242")?
+    .bind((
+        "127.0.0.1",
+        std::env::var("BROT_SERVER_PORT")
+            .ok()
+            .and_then(|port| port.parse().ok())
+            .unwrap_or(4242u16),
+    ))?
     .run()
     .await
 }

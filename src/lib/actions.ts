@@ -40,6 +40,19 @@ export const actions = {
 	resetEditorFontSize: [],
 	toggleFold: [],
 	toggleFoldAll: [],
+	toggleHistoryMode: [],
+	searchHistoryBefore: [],
+	searchHistoryAfter: [],
+	searchHistoryDiff: [],
+	searchHistoryDiffMinus: [],
+	previousHistoryEntry: [],
+	nextHistoryEntry: [],
+	previousHistoryDay: [],
+	nextHistoryDay: [],
+	restoreHistoryEntry: [],
+	undo: [],
+	redo: [],
+	saveAndCommit: [],
 } as const;
 
 export type ActionRegistry = BuildActions & {

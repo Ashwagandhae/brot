@@ -30,12 +30,20 @@
     pasteHtml as pasteHtmlCmd,
     pasteMarkdown as pasteMarkdownCmd,
   } from "./editor/pasteSelection";
-  import { Transaction } from "@codemirror/state";
+  import { Compartment, Transaction } from "@codemirror/state";
+  import {
+    goToNextChunk,
+    goToPreviousChunk,
+    unifiedMergeView,
+  } from "@codemirror/merge";
   import {
     helixModeInfo,
+    helixRedo,
     helixSetMajorMode,
+    helixUndo,
     type HelixMajorMode,
     type HelixModeInfo,
+    type HistoryAction,
   } from "./editor/helix/lib";
   import ModeBar from "./ModeBar.svelte";
 
@@ -52,6 +60,31 @@
     onfocus?: () => void;
     onselectionchange?: () => void;
   } = $props();
+
+  const historyActionKeys = {
+    toggle: "toggleHistoryMode",
+    next: "nextHistoryEntry",
+    previous: "previousHistoryEntry",
+    nextDay: "nextHistoryDay",
+    previousDay: "previousHistoryDay",
+    timeBefore: "searchHistoryBefore",
+    timeAfter: "searchHistoryAfter",
+    diff: "searchHistoryDiff",
+    diffMinus: "searchHistoryDiffMinus",
+    restore: "restoreHistoryEntry",
+  } as const;
+
+  function handleHistoryAction(action: HistoryAction) {
+    // chunk navigation is an editor-internal command, the rest are
+    // registry actions registered by NoteView
+    if (action === "nextChange" || action === "previousChange") {
+      if (view == null) return;
+      const command = action === "nextChange" ? goToNextChunk : goToPreviousChunk;
+      command({ state: view.state, dispatch: view.dispatch });
+      return;
+    }
+    registry.get(historyActionKeys[action])?.();
+  }
 
   let view: EditorView | null = null;
   let viewPromise: Promise<EditorView> | null = null;
@@ -74,6 +107,21 @@
 
   export function getContent() {
     return view!.state.doc.toString();
+  }
+
+  const historyCompartment = new Compartment();
+  let historyActive = $state(false);
+
+  export function setHistoryOriginal(content: string | null) {
+    if (view == null) return;
+    historyActive = content != null;
+    view.dispatch({
+      effects: historyCompartment.reconfigure(
+        content == null
+          ? []
+          : unifiedMergeView({ original: content, mergeControls: false }),
+      ),
+    });
   }
 
   export function setContent(content: string) {
@@ -143,6 +191,14 @@
         if (view == null) return;
         pasteMarkdownCmd(view);
       },
+      undo() {
+        if (view == null) return;
+        helixUndo(view);
+      },
+      redo() {
+        if (view == null) return;
+        helixRedo(view);
+      },
     });
   }
   function createView(platformName: Platform): EditorView {
@@ -163,6 +219,7 @@
         typstishLivePreview({
           helix: true,
           imeKeys: android,
+          history: handleHistoryAction,
           linkHandler: (url) => {
             if (isTauri()) {
               openUrl(url);
@@ -190,6 +247,7 @@
             },
           ],
         }),
+        historyCompartment.of([]),
         EditorView.updateListener.of((update) => {
           if (android) {
             modeInfo = helixModeInfo(update.state);
@@ -230,7 +288,7 @@
   });
 </script>
 
-<div id="view" bind:this={element}></div>
+<div id="view" class:history={historyActive} bind:this={element}></div>
 {#if modeInfo != null}
   <ModeBar mode={modeInfo} onswitch={setMajorMode} />
 {/if}
@@ -238,5 +296,20 @@
 <style>
   :global(:focus) {
     outline: none;
+  }
+
+  /* a 4px bar at the left edge plus 4px of padding keeps the text at
+     the same spot as the full 8px padding outside history mode; no
+     background, so only the green/red change markers show */
+  #view.history :global(.cm-content) {
+    padding-left: 4px;
+  }
+  #view.history :global(.cm-gutters) {
+    border-right: none;
+    background: none;
+  }
+  #view.history :global(.cm-changeGutter) {
+    width: 4px;
+    padding-left: 0;
   }
 </style>
