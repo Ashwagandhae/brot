@@ -51,9 +51,7 @@ pub async fn write_settings(state: &AppState, settings: Settings) -> Result<()> 
     Ok(())
 }
 
-// settings.json is parsed at startup with a panic on failure, so a
-// half-written or interleaved write bricks the app; write to a unique
-// temp file and rename, which replaces the file atomically
+// write to temp first to make it atomic
 pub async fn write_settings_file(
     config_path: &std::path::Path,
     settings: &Settings,

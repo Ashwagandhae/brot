@@ -3,10 +3,7 @@ import {
 	foldGutter,
 	syntaxHighlighting,
 } from "@codemirror/language";
-import {
-	EditorSelection,
-	type StateCommand,
-} from "@codemirror/state";
+import { EditorSelection, type StateCommand } from "@codemirror/state";
 import {
 	history,
 	insertNewlineAndIndent,
@@ -44,11 +41,12 @@ import {
 } from "./copySelection";
 import { pasteHtml, pasteMarkdown, pasteRich } from "./pasteSelection";
 import { syntaxNodeFoldService } from "./fold";
-import { helix } from "./helix/lib";
+import { helix, helixModeInfo } from "./helix/lib";
 import { commands, type TypableCommand } from "./helix/lib";
 
 export type Options = {
 	helix: boolean;
+	imeKeys?: boolean;
 	linkHandler: (url: string) => void;
 	commands?: TypableCommand[];
 };
@@ -98,6 +96,7 @@ export function typstishLivePreview(options: Options): Extension {
 				helix({
 					config: { "editor.cursor-shape.insert": "bar" },
 					drawSelection: false,
+					imeKeys: options.imeKeys,
 					linkHandler: options.linkHandler,
 					copySelection: {
 						rich: copySelectionRich,
@@ -135,6 +134,9 @@ export const insertNewlineContinueTypstList: StateCommand = ({
 	dispatch,
 }) => {
 	if (state.readOnly) return false;
+
+	const mode = helixModeInfo(state);
+	if (mode != null && mode.major !== "insert") return true;
 
 	const changes = state.changeByRange((range) => {
 		const line = state.doc.lineAt(range.head);

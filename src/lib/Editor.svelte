@@ -31,6 +31,13 @@
     pasteMarkdown as pasteMarkdownCmd,
   } from "./editor/pasteSelection";
   import { Transaction } from "@codemirror/state";
+  import {
+    helixModeInfo,
+    helixSetMajorMode,
+    type HelixMajorMode,
+    type HelixModeInfo,
+  } from "./editor/helix/lib";
+  import ModeBar from "./ModeBar.svelte";
 
   let {
     initContent,
@@ -49,6 +56,13 @@
   let view: EditorView | null = null;
   let viewPromise: Promise<EditorView> | null = null;
   let element: HTMLElement;
+  let modeInfo: HelixModeInfo | null = $state(null);
+
+  function setMajorMode(major: HelixMajorMode) {
+    if (view == null) return;
+    helixSetMajorMode(view, major);
+    if (major === "insert") view.focus();
+  }
 
   export async function beforeClose() {
     if (view == null) return;
@@ -132,63 +146,68 @@
     });
   }
   function createView(platformName: Platform): EditorView {
+    const android = platformName == "android";
     view = new EditorView({
       doc: initContent,
       extensions: [
         typstishLivePreview({
-          helix: platformName != "android",
-            linkHandler: (url) => {
-              if (isTauri()) {
-                openUrl(url);
-              } else {
-                let newTab = window.open(url, "_blank");
-                newTab?.focus();
-              }
+          helix: true,
+          imeKeys: android,
+          linkHandler: (url) => {
+            if (isTauri()) {
+              openUrl(url);
+            } else {
+              let newTab = window.open(url, "_blank");
+              newTab?.focus();
+            }
+          },
+          commands: [
+            {
+              name: "write",
+              aliases: ["w"],
+              help: "Write changes to disk",
+              handler(view, args) {
+                registry.get("saveNote")?.();
+              },
             },
-            commands: [
-              {
-                name: "write",
-                aliases: ["w"],
-                help: "Write changes to disk",
-                handler(view, args) {
-                  registry.get("saveNote")?.();
-                },
+            {
+              name: "ast",
+              aliases: [],
+              help: "Print ast to console",
+              handler(view, args) {
+                console.log(syntaxTree(view.state).toString());
               },
-              {
-                name: "ast",
-                aliases: [],
-                help: "Print ast to console",
-                handler(view, args) {
-                  console.log(syntaxTree(view.state).toString());
-                },
-              },
-            ],
-          }),
-          EditorView.updateListener.of((update) => {
-            if (update.docChanged) {
-              onupdate?.();
-            }
-            if (update.focusChanged && update.view.hasFocus) {
-              onfocus?.();
-            }
-            if (update.selectionSet) {
-              onselectionchange?.();
-            }
-          }),
-          EditorView.cursorScrollMargin.of({
-            x: 0,
-            y: 100,
-          }),
-        ],
-        parent: element,
-      });
-      return view;
+            },
+          ],
+        }),
+        EditorView.updateListener.of((update) => {
+          if (android) {
+            modeInfo = helixModeInfo(update.state);
+          }
+          if (update.docChanged) {
+            onupdate?.();
+          }
+          if (update.focusChanged && update.view.hasFocus) {
+            onfocus?.();
+          }
+          if (update.selectionSet) {
+            onselectionchange?.();
+          }
+        }),
+        EditorView.cursorScrollMargin.of({
+          x: 0,
+          y: 100,
+        }),
+      ],
+      parent: element,
+    });
+    if (android) {
+      helixSetMajorMode(view, "insert");
+      modeInfo = helixModeInfo(view.state);
+    }
+    return view;
   }
   onMount(() => {
-    // create the view synchronously whenever the platform is already
-    // known (always true except the very first mount): an editor that
-    // exists by the end of mount cannot lose focus races to later async
-    // work, which is what made refreshes land focus on <body>
     const cached = cachedPlatformName();
     viewPromise =
       cached != null
@@ -202,6 +221,9 @@
 </script>
 
 <div id="view" bind:this={element}></div>
+{#if modeInfo != null}
+  <ModeBar mode={modeInfo} onswitch={setMajorMode} />
+{/if}
 
 <style>
   :global(:focus) {

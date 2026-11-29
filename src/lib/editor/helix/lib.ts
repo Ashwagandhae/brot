@@ -2132,6 +2132,7 @@ function toCodemirrorKeymap(
 
 	const codemirrorKeybindings: KeyBinding[] = [];
 	const altKeybindings: { run: Command; key: string; shift: boolean }[] = [];
+	const charCommands = new Map<string, Command>();
 
 	for (const key of allKeys) {
 		const insertCommand = getExplicitCommand(key, keybindings.insert) as
@@ -2207,6 +2208,10 @@ function toCodemirrorKeymap(
 			return result ?? true;
 		};
 
+		if (isChar) {
+			charCommands.set(key, command);
+		}
+
 		if (key.startsWith("MacAltShift-")) {
 			altKeybindings.push({
 				key: key.replace("MacAltShift-", ""),
@@ -2230,6 +2235,7 @@ function toCodemirrorKeymap(
 
 	return {
 		keybindings: codemirrorKeybindings,
+		charCommands,
 		altKeybindingsHandler: EditorView.domEventHandlers({
 			keydown(e, view) {
 				if (e.metaKey || e.ctrlKey) return;
@@ -2464,11 +2470,36 @@ const modeUpdateListener = EditorView.updateListener.of((viewUpdate) => {
 });
 
 const helixKeymap = (options: Options) => {
-	let { keybindings, altKeybindingsHandler } = toCodemirrorKeymap(
+	let { keybindings, altKeybindingsHandler, charCommands } = toCodemirrorKeymap(
 		helixCommandBindings(options),
 	);
-	return [keymap.of(keybindings), altKeybindingsHandler];
+	return [
+		keymap.of(keybindings),
+		altKeybindingsHandler,
+		...(options.imeKeys ? [imeKeysHandler(charCommands)] : []),
+	];
 };
+
+function imeKeysHandler(charCommands: Map<string, Command>) {
+	return EditorView.inputHandler.of((view, _from, _to, text) => {
+		const mode = view.state.field(modeField);
+
+		if (mode.type === ModeType.Insert || mode.expecting) {
+			return false;
+		}
+
+		if (text.length === 0) {
+			return false;
+		}
+
+		const char = text[text.length - 1];
+		const command = charCommands.get(char === " " ? "Space" : char);
+
+		command?.(view);
+
+		return true;
+	});
+}
 
 type ExternalCommand =
 	| "file_picker"
@@ -2658,6 +2689,115 @@ export { exportedResetMode as resetMode };
 // ./commands directly evaluates state's fields mid-cycle (TDZ errors)
 export { paste, type ViewLike } from "./commands";
 
+export type HelixMajorMode = "normal" | "insert" | "select";
+
+export type HelixModeInfo = {
+	major: HelixMajorMode;
+	/**
+	 * Label of the active minor mode (or pending character input, like `f`);
+	 * null when none is active, and always null in insert mode.
+	 */
+	minor: string | null;
+};
+
+/**
+ * The current helix mode, for external mode indicators. Returns null when
+ * the helix extension isn't part of the state.
+ */
+export function helixModeInfo(state: EditorState): HelixModeInfo | null {
+	const mode = state.field(modeField, false);
+
+	if (mode == null) {
+		return null;
+	}
+
+	const major: HelixMajorMode =
+		mode.type === ModeType.Insert
+			? "insert"
+			: mode.type === ModeType.Select
+				? "select"
+				: "normal";
+
+	return { major, minor: minorModeLabel(mode) };
+}
+
+function minorModeLabel(mode: ModeState): string | null {
+	if (mode.type === ModeType.Insert) {
+		return null;
+	}
+
+	if (mode.expecting) {
+		return mode.expecting.minor;
+	}
+
+	switch (mode.minor) {
+		case MinorMode.Normal:
+			return null;
+		case MinorMode.Goto:
+			return "goto";
+		case MinorMode.Match:
+			return "match";
+		case MinorMode.Space:
+			return "space";
+		case MinorMode.LeftBracket:
+			return "[";
+		case MinorMode.RightBracket:
+			return "]";
+		case MinorMode.View:
+			return "view";
+		case MinorMode.Copy:
+			return "copy";
+		default:
+			return null;
+	}
+}
+
+/**
+ * Switches to a major mode from external UI (like a mobile mode bar),
+ * using the same transitions as the `i` / `Escape` / `v` keybindings.
+ * Switching to "normal" also leaves any active minor mode.
+ */
+export function helixSetMajorMode(view: EditorView, major: HelixMajorMode) {
+	const mode = view.state.field(modeField, false);
+
+	if (mode == null) {
+		return;
+	}
+
+	if (major === "insert") {
+		if (mode.type === ModeType.Insert) {
+			return;
+		}
+
+		view.dispatch(commitToHistory(view, true), {
+			effects: MODE_EFF.INSERT,
+			selection: mapSel(view.state.selection, (range) =>
+				EditorSelection.range(range.from, range.from),
+			),
+		});
+
+		return;
+	}
+
+	const effect = major === "select" ? MODE_EFF.SELECT : MODE_EFF.NORMAL;
+
+	if (mode.type === ModeType.Insert) {
+		view.dispatch({
+			effects: [
+				effect,
+				historyEffect.of({ type: "commit", state: view.state }),
+			],
+			selection: mapSel(view.state.selection, (range) =>
+				range.empty ? internalSelToCM(range, view.state.doc) : range,
+			),
+		});
+
+		return;
+	}
+
+	view.dispatch({ effects: effect });
+}
+
 /**
  * A command that can be typed in command mode `:`.
  */
@@ -2709,6 +2849,12 @@ export interface Options {
 	 */
 	globalInit?: EditorState | Snapshot;
 	linkHandler?: (url: string) => void;
+
+	/**
+	 * Interpret characters typed through an IME as key commands in
+	 * non-insert modes.
+	 */
+	imeKeys?: boolean;
 
 	/**
 	 * Handlers for the `Y` copy minor mode: `Y y` copies the selection as
