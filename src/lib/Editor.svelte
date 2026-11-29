@@ -150,6 +150,16 @@
     view = new EditorView({
       doc: initContent,
       extensions: [
+        ...(android
+          ? [
+              EditorView.domEventHandlers({
+                dragstart: (event) => {
+                  event.preventDefault();
+                  return true;
+                },
+              }),
+            ]
+          : []),
         typstishLivePreview({
           helix: true,
           imeKeys: android,
