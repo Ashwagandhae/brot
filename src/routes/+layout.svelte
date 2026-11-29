@@ -4,12 +4,7 @@
   import "@fontsource-variable/jetbrains-mono";
 
   import { errorMessage } from "$lib/error";
-  import {
-    getPlatformName,
-    openExternal,
-    platform,
-    updateWindowState,
-  } from "$lib/platform";
+  import { openExternal, platform, updateWindowState } from "$lib/platform";
   import "../global.css";
 
   import { goto } from "$app/navigation";
@@ -59,7 +54,6 @@
   let unlisten = () => {};
   let unlistenSync = () => {};
   onMount(async () => {
-    $platform = await getPlatformName();
     if ($platform == "window") {
       unlisten = await listen("search", () => {
         console.log("received event search");

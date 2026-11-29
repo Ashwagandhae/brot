@@ -4,15 +4,10 @@ import { type ServerMessage } from "../../src-tauri/bindings/ServerMessage";
 import type { ServerResult } from "../../src-tauri/bindings/ServerResult";
 import { errorMessage } from "./error";
 
-import { isTauri, platform, type Platform } from "./platform";
+import { isTauri } from "./platform";
 
 export const serverPort: string =
 	import.meta.env.VITE_BROT_SERVER_PORT ?? "4242";
-
-let $platform: Platform = null;
-platform.subscribe((newPlatform) => {
-	$platform = newPlatform;
-});
 
 export async function sendMessage(
 	message: ClientMessage,

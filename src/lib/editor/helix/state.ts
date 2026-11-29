@@ -22,7 +22,7 @@ import {
 	type NonInsertMode,
 } from "./entities";
 import { pathRegister } from "./lib";
-import { isTauri, platform, type Platform } from "../../platform";
+import { isTauri } from "../../platform";
 import { readText } from "@tauri-apps/plugin-clipboard-manager";
 
 export const modeEffect = StateEffect.define<ModeState>();

@@ -3,36 +3,32 @@ import { writable, type Writable } from "svelte/store";
 import type { Locater } from "../../src-tauri/bindings/Locater";
 import { locaterToUrl } from "./locater";
 
-let $platform: "tab" | "window" | "android" | null = null;
+export type Platform = "tab" | "window" | "android";
 
-export type Platform = "tab" | "window" | "android" | null;
+let cached: Platform | null = null;
 
-export async function getPlatformName() {
-  // $platform = "android";
-  // return $platform;
-  if (!isTauri()) {
-    $platform = "tab";
-  } else if (await invoke("is_android", {})) {
-    $platform = "android";
-  } else {
-    $platform = "window";
+export function getPlatformName(): Platform {
+  if (cached == null) {
+    cached = !isTauri()
+      ? "tab"
+      : // the Android System WebView always carries "Android" in its
+        // user agent, desktop WKWebView/WebView2 never do, so platform
+        // detection needs no round trip to the backend
+        navigator.userAgent.includes("Android")
+        ? "android"
+        : "window";
   }
-  return $platform;
-}
-
-/** the platform name if getPlatformName has resolved anywhere already */
-export function cachedPlatformName(): Platform {
-  return $platform;
+  return cached;
 }
 
 export function isTauri(): boolean {
   return !!(window as unknown as any).__TAURI_INTERNALS__;
 }
 
-export let platform: Writable<Platform> = writable(null);
+export let platform: Writable<Platform> = writable(getPlatformName());
 
 export async function openExternal(locater: Locater) {
-  if ($platform == "tab") {
+  if (getPlatformName() == "tab") {
     window.open(locaterToUrl(locater), "_blank");
   } else {
     invoke("open_window", { locater });
@@ -40,11 +36,11 @@ export async function openExternal(locater: Locater) {
 }
 
 export async function updateWindowState(locater: Locater) {
-  if ($platform == "tab") return;
+  if (getPlatformName() == "tab") return;
   invoke("update_window_state", { locater });
 }
 
 export async function sendCompleteSearch(accepted: boolean) {
-  if ($platform == "tab") return;
+  if (getPlatformName() == "tab") return;
   await invoke("complete_search", { accepted });
 }

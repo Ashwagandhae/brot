@@ -28,20 +28,6 @@ pub mod window_state;
 pub mod window;
 
 #[tauri::command]
-fn is_android() -> bool {
-    #[cfg(not(target_os = "android"))]
-    {
-        false
-        // true
-    }
-
-    #[cfg(target_os = "android")]
-    {
-        true
-    }
-}
-
-#[tauri::command]
 async fn message_command(
     message: ClientMessage,
     state: State<'_, AppState>,
@@ -90,7 +76,6 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             message_command,
-            is_android,
             set_event_ready,
             #[cfg(not(target_os = "android"))]
             open_window,

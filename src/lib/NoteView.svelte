@@ -1,9 +1,7 @@
 <script lang="ts">
   import { onDestroy, onMount, tick } from "svelte";
   import type { Note } from "../../src-tauri/bindings/Note";
-
   import Editor from "./Editor.svelte";
-
   import type { ActionRegistryManager } from "./actions";
   import { platform } from "./platform";
   import Title from "./Title.svelte";
@@ -72,7 +70,7 @@
         saved = true;
       },
       saveAndCommit: async () => {
-        await registry.get("saveNote")?.();
+        registry.get("saveNote")?.();
         await msg("gitCommit");
       },
       focusScrollNote: () => focusNote(true),
@@ -173,11 +171,6 @@
     editor?.setHistoryOriginal(null);
   }
 
-  /**
-   * Goes to the closest entry at least one calendar day older
-   * (direction 1, entries are newest first) or newer (direction -1)
-   * than the shown one.
-   */
   function jumpHistoryDay(direction: 1 | -1) {
     if (historyView == null) return;
     const { entries, index } = historyView;
@@ -435,11 +428,11 @@
   }
 
   .historyTime {
-    font-family: var(--code-font);
-    font-size: 12px;
+    font-family: var(--font);
+    font-size: var(--font-size);
     color: var(--text-weak);
     white-space: nowrap;
-    padding: 2px 6px;
+    padding: 0 3px;
   }
 
   button.minimize {

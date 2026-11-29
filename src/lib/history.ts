@@ -3,14 +3,22 @@ import type { HistoryEntry } from "../../src-tauri/bindings/HistoryEntry";
 import type { CommandChoice, CommandProvider } from "./command";
 
 function formatCommitTime(timeMs: number, seconds: boolean): string {
-	return new Date(timeMs).toLocaleString(undefined, {
-		year: "numeric",
+	const date = new Date(timeMs);
+	const includeYear = date.getFullYear() !== new Date().getFullYear();
+
+	const parts = new Intl.DateTimeFormat(undefined, {
+		...(includeYear ? { year: "numeric" as const } : {}),
 		month: "short",
 		day: "numeric",
-		hour: "2-digit",
+		hour: "numeric",
 		minute: "2-digit",
+		hourCycle: "h23",
 		...(seconds ? { second: "2-digit" as const } : {}),
-	});
+	}).formatToParts(date);
+
+	return parts
+		.map((p) => (p.type === "hour" ? String(Number(p.value)) : p.value))
+		.join("");
 }
 
 export function formatCommitTimes(entries: HistoryEntry[]): string[] {

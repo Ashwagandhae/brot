@@ -8,12 +8,7 @@
     toggleFold,
     unfoldAll,
   } from "@codemirror/language";
-  import {
-    cachedPlatformName,
-    getPlatformName,
-    isTauri,
-    type Platform,
-  } from "./platform";
+  import { getPlatformName, isTauri, type Platform } from "./platform";
 
   import { type ActionRegistryManager } from "./actions";
 
@@ -276,11 +271,7 @@
     return view;
   }
   onMount(() => {
-    const cached = cachedPlatformName();
-    viewPromise =
-      cached != null
-        ? Promise.resolve(createView(cached))
-        : getPlatformName().then(createView);
+    viewPromise = Promise.resolve(createView(getPlatformName()));
     initRegistry(viewPromise);
   });
   onDestroy(() => {
