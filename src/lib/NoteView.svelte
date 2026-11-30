@@ -377,30 +377,23 @@
   }
 
   .content {
-    /* horizontal padding lives in the editor theme's .cm-content, so
-       the history change gutter can occupy it without moving text */
     overflow: scroll;
     position: relative;
     box-sizing: border-box;
     width: 100%;
   }
   .topBar {
-    /* sticks below main's padding, which on android is sized to
-       clear the phone status bar */
     top: 0;
     position: sticky;
 
     display: flex;
     flex-direction: row;
 
-    /* padding: 4px; */
     pointer-events: none;
     width: 100%;
     height: 28px;
     box-sizing: border-box;
     overflow: visible;
-
-    /* justify-content: center; */
 
     z-index: 10;
 
@@ -429,13 +422,15 @@
   .historyTime {
     font-family: var(--font);
     font-size: var(--font-size);
-    color: var(--text-weak);
+    color: var(--text-info-blue);
     white-space: nowrap;
     padding: 0 3px;
+    flex: 0 10000 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
-  /* only takes space the title and date leave over, and gets cut off
-     at the end when that is not enough */
   .historyLocation {
     flex: 1 1 0;
     min-width: 0;
@@ -445,11 +440,9 @@
     text-align: right;
     font-family: var(--font);
     font-size: var(--font-size);
-    color: var(--text-weak);
+    color: var(--text-info-orange);
   }
 
-  /* with a location shown it is the location that absorbs the free
-     space, so the title keeps its natural width instead of growing */
   .topBar.located .titleBack {
     flex: 0 1 auto;
   }

@@ -30,6 +30,7 @@ pub enum SyncStatus {
     Synced,
     Unsynced,
     Syncing,
+    SyncError,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
@@ -314,7 +315,7 @@ impl Inner {
             Err(e) => {
                 eprintln!("git sync failed: {e:?}");
                 self.record_sync(Some(format!("{e:#}"))).await;
-                self.set_status(SyncStatus::Unsynced).await;
+                self.set_status(SyncStatus::SyncError).await;
             }
         }
     }

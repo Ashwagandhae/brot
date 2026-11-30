@@ -86,6 +86,9 @@ body {
   --text-strong: oklch(1 var(--text-chroma) var(--back-hue-front));
   --text-error: oklch(0.7 0.2 10);
   --text-weak: oklch(0.7 var(--text-chroma) var(--back-hue-front));
+  --text-info-chroma: 0.08;
+  --text-info-orange: oklch(0.7 var(--text-info-chroma) 50);
+  --text-info-blue: oklch(0.7 var(--text-info-chroma) 250);
 
   color: var(--text);
 

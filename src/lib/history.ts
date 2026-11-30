@@ -30,21 +30,6 @@ export function formatCommitTimes(entries: HistoryEntry[]): string[] {
 	);
 }
 
-function choice(
-	time: string,
-	index: number,
-	detail?: string,
-): CommandChoice<number> {
-	return {
-		indices: [],
-		title: detail == null || detail === "" ? time : `${time} · ${detail}`,
-		icon: null,
-		shortcut: null,
-		payload: index,
-		path: null,
-	};
-}
-
 export function historyDateProvider(
 	entries: HistoryEntry[],
 	direction: "before" | "after",
@@ -62,34 +47,69 @@ export function historyDateProvider(
 				);
 			}
 			if (direction === "after") indexed = indexed.toReversed();
-			return indexed
-				.slice(start, end)
-				.map(({ index }) => choice(times[index], index));
+			return indexed.slice(start, end).map(({ index }) => ({
+				indices: [],
+				title: times[index],
+				icon: null,
+				payload: index,
+				path: null,
+				shortcut: null,
+			}));
 		},
 	};
 }
 
+function diffChoice(
+	minus: boolean,
+	needle: string,
+	index: number,
+	matchIndex: number | null,
+	detail: string,
+): CommandChoice<number> {
+	let indices: number[] = [];
+	if (matchIndex != null) {
+		for (let i = 0; i < needle.length; i++) {
+			indices.push(i + matchIndex);
+		}
+	}
+	return {
+		indices: indices,
+		title: detail,
+		icon: minus ? "minus" : "plus",
+		shortcut: null,
+		payload: index,
+		path: null,
+	};
+}
 export function historyDiffProvider(
 	entries: HistoryEntry[],
 	minus: boolean,
 ): CommandProvider<number> {
-	const times = formatCommitTimes(entries);
 	return {
 		async search(search, start, end) {
 			const needle = search.toLowerCase();
-			const matches: CommandChoice<number>[] = [];
-			entries.forEach((entry, index) => {
-				const haystack = minus ? entry.removed : entry.added;
-				if (needle === "") {
-					matches.push(choice(times[index], index, haystack.split("\n")[0]));
-					return;
-				}
-				const line = haystack
-					.split("\n")
-					.find((line) => line.toLowerCase().includes(needle));
-				if (line == null) return;
-				matches.push(choice(times[index], index, line.trim()));
-			});
+			const matches: CommandChoice<number>[] = entries
+				.map((entry, index) => {
+					const haystack = minus ? entry.removed : entry.added;
+					if (haystack == "") return null;
+					if (needle === "") {
+						return diffChoice(
+							minus,
+							needle,
+							index,
+							null,
+							haystack.split("\n")[0],
+						);
+					}
+					const lineRes = haystack
+						.split("\n")
+						.map((line) => ({ line, matchIndex: line.indexOf(needle) }))
+						.find(({ matchIndex }) => matchIndex != -1);
+					if (lineRes == null) return null;
+					let { line, matchIndex } = lineRes;
+					return diffChoice(minus, needle, index, matchIndex, line);
+				})
+				.filter((x) => x != null);
 			return matches.slice(start, end);
 		},
 	};

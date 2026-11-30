@@ -25,7 +25,6 @@ export const actions = {
 	historyForward: [],
 	repeatLastAction: [],
 	sync: [],
-	copySelectionMd: [],
 	copySelectionHtml: [],
 	copySelectionRich: [],
 	copySelectionMarkdown: [],

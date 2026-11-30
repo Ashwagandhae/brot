@@ -7,9 +7,10 @@
   import { syncStatus } from "./sync";
 
   const syncIcons = {
-    synced: "check",
-    unsynced: "circleArrow",
-    syncing: "dots",
+    synced: "circleDoubleArrow",
+    unsynced: "circleDoubleArrowDot",
+    syncing: "circleDoubleArrow",
+    syncError: "circleSlashed",
   } as const;
 
   let {
@@ -57,6 +58,7 @@
       ></ActionButton>
       <ActionButton
         icon={syncIcons[$syncStatus]}
+        selected={$syncStatus == "syncing"}
         onclick={() => runAction({ key: "sync", parsedArgs: [] })}
       ></ActionButton>
     </div>
