@@ -3,11 +3,11 @@ use std::ops::Range;
 use std::sync::Arc;
 
 use anyhow::Result;
-use nucleo::{
-    pattern::{CaseMatching, Normalization},
-    Nucleo, Utf32String,
-};
 use nucleo::{Matcher, Utf32Str};
+use nucleo::{
+    Nucleo, Utf32String,
+    pattern::{CaseMatching, Normalization},
+};
 use serde::{Deserialize, Serialize};
 use tokio::sync::Mutex;
 use ts_rs::TS;

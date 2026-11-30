@@ -11,6 +11,7 @@
     "export-bindings": "cd src-tauri && cargo test export_bindings && cd -",
     "check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
     "tauri": "tauri",
+    "build:install": "tauri build --bundles app && rm -rf /Applications/brot.app && ditto src-tauri/target/release/bundle/macos/brot.app /Applications/brot.app",
     "dev:bundle": "tauri build --debug --bundles app --config src-tauri/tauri.bundle-dev.conf.json && open src-tauri/target/debug/bundle/macos/brot.app"
   },
   "license": "MIT",

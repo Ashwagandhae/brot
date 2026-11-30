@@ -1,4 +1,7 @@
 :root {
+  /* top inset that clears the phone status bar (time/battery); 0 on
+     desktop, and at least 24px on devices that don't report insets */
+  --safe-top: env(safe-area-inset-top, 0px);
   --font:
     "Atkinson Hyperlegible Next Variable", -apple-system, BlinkMacSystemFont,
     "Segoe UI", Roboto, Helvetica, Arial, sans-serif, "Apple Color Emoji",
@@ -89,6 +92,16 @@ body {
   background: var(--back-gradient);
   background-attachment: fixed;
   background-size: cover;
+}
+
+/* form elements don't inherit the document font by default, which
+   left buttons (like note titles) and inputs (like palette search)
+   in the browser's fallback font */
+button,
+input,
+textarea,
+select {
+  font-family: inherit;
 }
 
 button {

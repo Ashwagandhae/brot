@@ -70,7 +70,10 @@
     position: relative;
   }
   main.android {
-    padding-top: 20px;
+    /* inherited by note titles so their sticky position also clears
+       the status bar */
+    --app-top-inset: max(24px, var(--safe-top));
+    padding-top: var(--app-top-inset);
   }
   div.topbar {
     position: fixed;
@@ -110,7 +113,7 @@
   }
 
   .android .topbar {
-    height: calc(20px + var(--topbar-height));
+    height: calc(var(--app-top-inset) + var(--topbar-height));
   }
 
   .navButtons {

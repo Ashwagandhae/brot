@@ -50,6 +50,17 @@
     keyboardInset > keyboardThreshold ? keyboardInset : navButtonsHeight,
   );
 
+  const barHeight = 32;
+  $effect(() => {
+    const root = document.documentElement.style;
+    if (keyboardOpen) {
+      root.setProperty("--mode-panel-bottom", `${bottom + barHeight}px`);
+    } else {
+      root.removeProperty("--mode-panel-bottom");
+    }
+    return () => root.removeProperty("--mode-panel-bottom");
+  });
+
   function switchMajor(event: Event, major: HelixMajorMode) {
     event.preventDefault();
     onswitch(major);
@@ -86,7 +97,7 @@
     position: fixed;
     left: 0;
     right: 0;
-    height: 32px;
+    height: 32px; /* keep in sync with barHeight above */
     box-sizing: border-box;
     padding: 0 8px;
 

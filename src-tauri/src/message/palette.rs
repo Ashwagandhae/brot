@@ -11,8 +11,14 @@ pub async fn create_palette(
     palette_key: String,
     filters: Vec<PartialActionFilter>,
 ) -> Result<SearcherId> {
-    let actions =
-        get_palette_actions(&*state.file_manager.derived().await?, &palette_key, filters).await?;
+    let notes_dir = state.file_manager.dir_path();
+    let actions = get_palette_actions(
+        &*state.file_manager.derived().await?,
+        notes_dir.as_deref(),
+        &palette_key,
+        filters,
+    )
+    .await?;
     let mut palettes = state.palettes.write().await;
     Ok(palettes.new_searcher(&actions))
 }

@@ -48,12 +48,14 @@
     registry = $bindable(),
     onupdate,
     onfocus,
+    focused = true,
     onselectionchange,
   }: {
     initContent: string;
     registry: ActionRegistryManager;
     onupdate?: () => void;
     onfocus?: () => void;
+    focused?: boolean;
     onselectionchange?: () => void;
   } = $props();
 
@@ -287,8 +289,13 @@
   });
 </script>
 
-<div id="view" class:history={historyActive} bind:this={element}></div>
-{#if modeInfo != null}
+<div
+  id="view"
+  class:history={historyActive}
+  class:android={getPlatformName() === "android"}
+  bind:this={element}
+></div>
+{#if modeInfo != null && focused}
   <ModeBar mode={modeInfo} onswitch={setMajorMode} />
 {/if}
 
@@ -307,5 +314,13 @@
   #view.history :global(.cm-changeGutter) {
     width: 4px;
     padding-left: 0;
+  }
+
+  /* prompts (like helix's `s` select input) would otherwise sit at
+     the window bottom, hidden behind the soft keyboard; the mode bar
+     publishes its top edge, and without a keyboard the panel sits
+     above the nav buttons (64px) */
+  #view.android :global(.cm-panels) {
+    bottom: var(--mode-panel-bottom, 64px);
   }
 </style>

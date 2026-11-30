@@ -126,8 +126,6 @@
       nextHistoryDay: () => jumpHistoryDay(-1),
       restoreHistoryEntry: () => {
         if (historyView == null || editor == null) return;
-        // a plain doc replacement: the autosave and the git manager's
-        // auto-commit record it as a new commit, history stays intact
         const content = historyView.content;
         exitHistory();
         editor.setContent(content);
@@ -312,6 +310,9 @@
   bind:this={element}
   class:focused
   style="--font-size: {editorFontSize}px"
+  onpointerdowncapture={() => {
+    if (!focused) onfocus?.();
+  }}
 >
   <div
     class="topBar"
@@ -357,6 +358,7 @@
           {initContent}
           bind:registry
           {onfocus}
+          {focused}
           onupdate={handleUpdate}
           onselectionchange={handleSelectionChange}
           bind:this={editor}
@@ -383,6 +385,8 @@
     width: 100%;
   }
   .topBar {
+    /* sticks below main's padding, which on android is sized to
+       clear the phone status bar */
     top: 0;
     position: sticky;
 
