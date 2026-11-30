@@ -1,0 +1,6 @@
+{
+  "build": {
+    "beforeBuildCommand": "",
+    "frontendDist": "http://localhost:1420"
+  }
+}

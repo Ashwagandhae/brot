@@ -60,7 +60,7 @@ fn rename_from(commit: &git2::Commit, tracked: &str) -> Option<String> {
 
 pub async fn note_history(state: &AppState, path: String) -> Result<Vec<HistoryEntry>> {
     let repo_path = state.git.repo_path().context("no notes repo")?;
-    let current_location = state.git.location().await;
+    let current_location = crate::device_location::current_location(&state.handle).await;
     let named_locations: Vec<NamedLocation> = state
         .file_manager
         .derived()

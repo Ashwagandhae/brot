@@ -8,7 +8,7 @@
     toggleFold,
     unfoldAll,
   } from "@codemirror/language";
-  import { currentPosition } from "./geo";
+  import { msg } from "./message";
   import { getPlatformName, isTauri, type Platform } from "./platform";
 
   import { type ActionRegistryManager } from "./actions";
@@ -195,7 +195,7 @@
       },
       async insertLocationMetadata() {
         if (view == null) return;
-        const position = await currentPosition();
+        const position = await msg("getLocation");
         if (position == null) return;
         view.dispatch(
           view.state.replaceSelection(

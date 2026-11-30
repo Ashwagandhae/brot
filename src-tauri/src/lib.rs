@@ -16,6 +16,7 @@ use crate::message::ServerResult;
 
 pub mod clipboard;
 pub mod extract_typst;
+pub mod device_location;
 pub mod git_sync;
 pub mod message;
 pub mod missed_events;
@@ -49,6 +50,7 @@ pub fn run() {
             app.manage(state);
             let app_handle = app.handle().clone();
             // app.set_activation_policy(ActivationPolicy::Accessory);
+            device_location::init(&app_handle);
             #[cfg(not(any(target_os = "android", target_os = "ios")))]
             {
                 let app_handle = app_handle.clone();

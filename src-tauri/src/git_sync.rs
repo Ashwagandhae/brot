@@ -99,9 +99,6 @@ struct Inner {
     status: Mutex<SyncStatus>,
     timers: Mutex<Timers>,
     last_sync: Mutex<Option<LastSync>>,
-    /// the device's last reported position, recorded as trailers on
-    /// every commit
-    location: Mutex<Option<(f64, f64)>>,
     /// serializes all git operations
     op_lock: Mutex<()>,
     handle: AppHandle,
@@ -120,7 +117,6 @@ impl GitManager {
                     editing_since: None,
                 }),
                 last_sync: Mutex::new(None),
-                location: Mutex::new(None),
                 op_lock: Mutex::new(()),
                 handle,
             }),
@@ -183,7 +179,7 @@ impl GitManager {
         let inner = self.inner.clone();
         tauri::async_runtime::spawn(async move {
             // sync on app start
-            Inner::sync_task(inner.clone()).await;
+            inner.sync_task().await;
 
             let mut last_sync = Instant::now();
             loop {
@@ -199,12 +195,12 @@ impl GitManager {
                     idle || typing
                 };
                 if commit_due {
-                    Inner::commit_task(inner.clone()).await;
+                    inner.commit_task().await;
                 }
 
                 if now >= last_sync + SYNC_INTERVAL {
                     last_sync = now;
-                    Inner::sync_task(inner.clone()).await;
+                    inner.sync_task().await;
                 }
             }
         });
@@ -217,23 +213,15 @@ impl GitManager {
     pub fn request_sync(&self) {
         let inner = self.inner.clone();
         tauri::async_runtime::spawn(async move {
-            Inner::sync_task(inner).await;
+            inner.sync_task().await;
         });
     }
 
     pub fn request_commit(&self) {
         let inner = self.inner.clone();
         tauri::async_runtime::spawn(async move {
-            Inner::commit_task(inner).await;
+            inner.commit_task().await;
         });
-    }
-
-    pub async fn set_location(&self, lat: f64, lon: f64) {
-        *self.inner.location.lock().await = Some((lat, lon));
-    }
-
-    pub async fn location(&self) -> Option<(f64, f64)> {
-        *self.inner.location.lock().await
     }
 
     pub async fn pause_commits(&self) -> CommitPause<'_> {
@@ -244,7 +232,7 @@ impl GitManager {
 
     pub async fn commit_renamed(&self, from: &str, to: &str, pause: CommitPause<'_>) {
         let message = format!("brot\n\nRenamed-From: {from}\nRenamed-To: {to}\n");
-        Inner::commit_locked(&self.inner, message).await;
+        self.inner.commit_locked(message).await;
         drop(pause);
     }
 }
@@ -268,69 +256,65 @@ impl Inner {
         timers.editing_since = None;
     }
 
-    async fn commit_task(inner: Arc<Inner>) {
-        Self::commit_task_message(inner, "brot".to_owned()).await;
+    /// `base` stamped with the device's current position as trailers
+    async fn commit_message(&self, base: String) -> String {
+        with_geo_trailers(
+            base,
+            crate::device_location::current_location(&self.handle).await,
+        )
     }
 
-    async fn commit_task_message(inner: Arc<Inner>, message: String) {
-        let _guard = inner.op_lock.lock().await;
-        Self::commit_locked(&inner, message).await;
+    async fn commit_task(&self) {
+        let _guard = self.op_lock.lock().await;
+        self.commit_locked("brot".to_owned()).await;
     }
 
     /// the caller must hold op_lock
-    async fn commit_locked(inner: &Arc<Inner>, message: String) {
-        let message = with_geo_trailers(message, *inner.location.lock().await);
-        let Some((path, config)) = inner.setup_async().await else {
-            inner.clear_timers().await;
+    async fn commit_locked(&self, base: String) {
+        let message = self.commit_message(base).await;
+        let Some((path, config)) = self.setup_async().await else {
+            self.clear_timers().await;
             return;
         };
-        inner.clear_timers().await;
-        let result = tokio::task::spawn_blocking(move || -> Result<SyncStatus> {
-            let repo = ensure_repo(&path, &config)?;
-            commit_all(&repo, &message)?;
-            repo_status(&repo)
+        self.clear_timers().await;
+        let result = repo_task(path, config, move |repo, _| {
+            commit_all(repo, &message)?;
+            repo_status(repo)
         })
         .await;
         match result {
-            Ok(Ok(status)) => inner.set_status(status).await,
-            Ok(Err(e)) => eprintln!("git commit failed: {e:?}"),
-            Err(e) => eprintln!("git commit task failed: {e:?}"),
+            Ok(status) => self.set_status(status).await,
+            Err(e) => eprintln!("git commit failed: {e:?}"),
         }
     }
 
-    async fn sync_task(inner: Arc<Inner>) {
-        let Some((path, config)) = inner.setup_async().await else {
+    async fn sync_task(&self) {
+        let Some((path, config)) = self.setup_async().await else {
             return;
         };
-        let _guard = inner.op_lock.lock().await;
-        inner.clear_timers().await;
-        inner.set_status(SyncStatus::Syncing).await;
-        let message = with_geo_trailers("brot".to_owned(), *inner.location.lock().await);
-        let result = tokio::task::spawn_blocking(move || -> Result<(SyncStatus, bool)> {
-            let repo = ensure_repo(&path, &config)?;
-            commit_all(&repo, &message)?;
-            let pulled_changes = pull_union(&repo, &config)?;
-            push(&repo, &config)?;
-            Ok((repo_status(&repo)?, pulled_changes))
+        let _guard = self.op_lock.lock().await;
+        self.clear_timers().await;
+        self.set_status(SyncStatus::Syncing).await;
+        let message = self.commit_message("brot".to_owned()).await;
+        let result = repo_task(path, config, move |repo, config| {
+            commit_all(repo, &message)?;
+            let pulled_changes = pull_union(repo, config)?;
+            push(repo, config)?;
+            Ok((repo_status(repo)?, pulled_changes))
         })
         .await;
         match result {
-            Ok(Ok((status, pulled_changes))) => {
-                inner.record_sync(None).await;
-                inner.set_status(status).await;
+            Ok((status, pulled_changes)) => {
+                self.record_sync(None).await;
+                self.set_status(status).await;
                 if pulled_changes {
-                    let _ = inner.handle.emit("git-files-changed", ());
+                    let _ = self.handle.emit("git-files-changed", ());
                 }
             }
-            Ok(Err(e)) => {
-                eprintln!("git sync failed: {e:?}");
-                inner.record_sync(Some(format!("{e:#}"))).await;
-                inner.set_status(SyncStatus::Unsynced).await;
-            }
             Err(e) => {
-                eprintln!("git sync task failed: {e:?}");
-                inner.record_sync(Some(format!("{e:#}"))).await;
-                inner.set_status(SyncStatus::Unsynced).await;
+                eprintln!("git sync failed: {e:?}");
+                self.record_sync(Some(format!("{e:#}"))).await;
+                self.set_status(SyncStatus::Unsynced).await;
             }
         }
     }
@@ -434,6 +418,20 @@ fn is_dirty(repo: &Repository) -> Result<bool> {
     let mut options = git2::StatusOptions::new();
     options.include_untracked(true);
     Ok(!repo.statuses(Some(&mut options))?.is_empty())
+}
+
+async fn repo_task<T: Send + 'static>(
+    path: PathBuf,
+    config: GitConfig,
+    op: impl FnOnce(&Repository, &GitConfig) -> Result<T> + Send + 'static,
+) -> Result<T> {
+    tokio::task::spawn_blocking(move || {
+        let repo = ensure_repo(&path, &config)?;
+        op(&repo, &config)
+    })
+    .await
+    .map_err(anyhow::Error::from)
+    .and_then(|result| result)
 }
 
 /// appends the device position as a Geo-Lat/Geo-Lon trailer block

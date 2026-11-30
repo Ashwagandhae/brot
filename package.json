@@ -10,7 +10,8 @@
     "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
     "export-bindings": "cd src-tauri && cargo test export_bindings && cd -",
     "check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "dev:bundle": "tauri build --debug --bundles app --config src-tauri/tauri.bundle-dev.conf.json && open src-tauri/target/debug/bundle/macos/brot.app"
   },
   "license": "MIT",
   "dependencies": {
@@ -27,7 +28,6 @@
     "@tauri-apps/plugin-clipboard-manager": "^2.3.2",
     "@tauri-apps/plugin-dialog": "~2",
     "@tauri-apps/plugin-fs": "~2",
-    "@tauri-apps/plugin-geolocation": "^2.5.0",
     "@tauri-apps/plugin-global-shortcut": "^2.3.1",
     "@tauri-apps/plugin-http": "~2",
     "@tauri-apps/plugin-opener": "^2",

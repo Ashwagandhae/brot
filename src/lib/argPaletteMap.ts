@@ -33,7 +33,11 @@ export const argPaletteMap: ArgPaletteMap = {
     ],
   }),
   palette: withProps(EnumChecker<string>, {
-    choices: Object.keys(actions).map((key) => ({ title: key, payload: key })),
+    // lazy: with the top-level-await chunking, `actions` may not be
+    // assigned yet while this module evaluates
+    get choices() {
+      return Object.keys(actions).map((key) => ({ title: key, payload: key }));
+    },
   }),
   level: withProps(EnumChecker<1 | 2 | 3 | 4 | 5 | 6>, {
     choices: [

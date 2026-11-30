@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use settings::{Settings, write_settings};
 use ts_rs::TS;
 
+use crate::device_location::GeoPosition;
 use crate::message::action::{Actions, PartialActionFilter};
 use crate::message::file_derived::TagConfig;
 use crate::message::history::{HistoryEntry, note_at_commit, note_history};
@@ -116,10 +117,7 @@ pub enum ClientMessage {
     GetClipboardHtml,
     GitSync,
     GitCommit,
-    SetLocation {
-        lat: f64,
-        lon: f64,
-    },
+    GetLocation,
     GetGitStatus,
     GetGitSyncDetail,
     #[serde(rename_all = "camelCase")]
@@ -161,7 +159,7 @@ pub enum ServerMessage {
     GetClipboardHtml(Option<String>),
     GitSync,
     GitCommit,
-    SetLocation,
+    GetLocation(Option<GeoPosition>),
     GetGitStatus(SyncStatus),
     GetGitSyncDetail(SyncDetail),
     PreviewerUpdateSource(PreviewerResult),
@@ -285,10 +283,11 @@ pub async fn handle_message(message: ClientMessage, state: &AppState) -> Result<
             state.git.request_commit();
             Ok(ServerMessage::GitCommit)
         }
-        SetLocation { lat, lon } => {
-            state.git.set_location(lat, lon).await;
-            Ok(ServerMessage::SetLocation)
-        }
+        GetLocation => Ok(ServerMessage::GetLocation(
+            crate::device_location::current_location(&state.handle)
+                .await
+                .map(|(lat, lon)| GeoPosition { lat, lon }),
+        )),
         GetGitStatus => Ok(ServerMessage::GetGitStatus(state.git.status().await)),
         GetGitSyncDetail => Ok(ServerMessage::GetGitSyncDetail(state.git.detail().await)),
         PreviewerSelectionHtml {

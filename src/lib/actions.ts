@@ -72,8 +72,11 @@ export class ArgsFilter {
 		this.argSetFilters = argSetFilters;
 	}
 
-	static alwaysMatch = new ArgsFilter([[]]);
-	static neverMatch = new ArgsFilter([]);
+	// assigned below the class: as `static` initializers referencing
+	// the class's own name, the minifier rewrites them into a not yet
+	// assigned variable, which blanks the whole production build
+	static alwaysMatch: ArgsFilter;
+	static neverMatch: ArgsFilter;
 
 	static fromBool(enabled: boolean): ArgsFilter {
 		if (enabled) {
@@ -89,6 +92,8 @@ export class ArgsFilter {
 		}));
 	}
 }
+ArgsFilter.alwaysMatch = new ArgsFilter([[]]);
+ArgsFilter.neverMatch = new ArgsFilter([]);
 
 export class ActionRegistryManager {
 	private registry: ActionRegistry;
