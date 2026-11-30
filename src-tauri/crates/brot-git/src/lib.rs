@@ -14,8 +14,6 @@ use ts_rs::TS;
 
 pub mod history;
 
-/// what the embedding application provides to the git manager: task
-/// spawning, status events, and the device position for trailers
 pub trait GitHost: Send + Sync + 'static {
     fn spawn(&self, future: BoxFuture<'static, ()>);
     fn emit_status(&self, status: SyncStatus);
@@ -84,7 +82,6 @@ pub struct GitConfig {
     pub token: Option<String>,
 }
 
-
 struct Timers {
     idle_deadline: Option<Instant>,
     editing_since: Option<Instant>,
@@ -106,11 +103,7 @@ struct Inner {
 }
 
 impl GitManager {
-    pub fn new(
-        host: impl GitHost,
-        repo_path: Option<PathBuf>,
-        config: Option<GitConfig>,
-    ) -> Self {
+    pub fn new(host: impl GitHost, repo_path: Option<PathBuf>, config: Option<GitConfig>) -> Self {
         install_ca_bundle();
         Self {
             inner: Arc::new(Inner {

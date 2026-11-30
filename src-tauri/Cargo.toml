@@ -63,3 +63,9 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 anyhow = "1.0.98"
 ts-rs = { version = "10.1.0", features = ["no-serde-warnings"] }
+
+# keep full debug info for workspace code, but only line tables for
+# dependencies: the linker otherwise rereads full DWARF for typst,
+# libgit2, openssl etc. on every link
+[profile.dev.package."*"]
+debug = "line-tables-only"
