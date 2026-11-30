@@ -36,13 +36,13 @@
       <ActionButton
         icon="plus"
         selected={$viewState?.type == "new"}
-        onclick={() => runAction({ key: "goto", parsedArgs: [false, "new"] })}
+        onclick={() => runAction({ key: "goto", parsedArgs: [false, "new", { from: 0, to: 1 }] })}
       ></ActionButton>
       <ActionButton
         icon="hamburger"
         selected={$viewState?.type == "pinned"}
         onclick={() =>
-          runAction({ key: "goto", parsedArgs: [false, "pinned"] })}
+          runAction({ key: "goto", parsedArgs: [false, "pinned", { from: 0, to: 1 }] })}
       ></ActionButton>
       <ActionButton
         icon="dots"
@@ -54,7 +54,7 @@
         icon="gear"
         selected={$viewState?.type == "settings"}
         onclick={() =>
-          runAction({ key: "goto", parsedArgs: [false, "settings"] })}
+          runAction({ key: "goto", parsedArgs: [false, "settings", { from: 0, to: 1 }] })}
       ></ActionButton>
       <ActionButton
         icon={syncIcons[$syncStatus]}
@@ -72,8 +72,6 @@
     position: relative;
   }
   main.android {
-    /* inherited by note titles so their sticky position also clears
-       the status bar */
     --app-top-inset: max(24px, var(--safe-top));
     padding-top: var(--app-top-inset);
   }

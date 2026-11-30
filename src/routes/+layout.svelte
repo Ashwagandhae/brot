@@ -98,11 +98,19 @@
     getCurrentWindow().setTitle(title);
   });
   registry.add({
-    goto: (shouldOpenExternal, locater: Locater) => {
+    goto: (
+      shouldOpenExternal,
+      locater: Locater,
+      selection: { from: number; to: number },
+    ) => {
+      const sel = locater.startsWith("note:")
+        ? `${selection.from}:${selection.to}`
+        : null;
       if (shouldOpenExternal) {
-        openExternal(locater);
+        openExternal(locater, sel);
       } else {
-        goto(locaterToUrl(locater));
+        const url = locaterToUrl(locater);
+        goto(sel == null ? url : `${url}&sel=${sel}`);
       }
       return;
     },
@@ -135,10 +143,6 @@
 
   let paletteActive: boolean = $state(false);
 
-  // ignoreAutoFocus exists so a note mounting during the pinned-window
-  // search summon doesn't steal focus from the search input; it must not
-  // outlive the search, or every later remount (e.g. the refresh after a
-  // sync) silently skips refocusing the editor
   $effect(() => {
     if (!paletteActive) {
       focusState.update((f) => {

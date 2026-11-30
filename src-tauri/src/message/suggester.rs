@@ -1,3 +1,4 @@
+use brot_searcher::SearcherId;
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
@@ -5,7 +6,6 @@ use ts_rs::TS;
 use crate::{
     message::{
         palette_action::Matched,
-        searcher::SearcherId,
         tag::{construct_all_tags, tags_from_paths},
     },
     state::AppState,

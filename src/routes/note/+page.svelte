@@ -14,6 +14,7 @@
   import { getTagConfigsContext } from "$lib/tagConfig";
   import { getViewStateContext } from "$lib/viewState";
   import { onDestroy } from "svelte";
+  import { EditorView } from "codemirror";
 
   let viewState = getViewStateContext();
 
@@ -54,6 +55,26 @@
 
   let refreshKey = $state(false);
   let noteView: NoteView | null = $state(null);
+
+  let editorView: EditorView | null = $state(null);
+  $effect(() => {
+    const sel = page.url.searchParams.get("sel");
+    const view = editorView;
+    if (sel == null || view == null || !view.dom.isConnected) return;
+    const [from, to] = sel.split(":").map(Number);
+    if (!Number.isFinite(from) || !Number.isFinite(to)) return;
+    const max = view.state.doc.length;
+    view.dispatch({
+      selection: {
+        anchor: Math.min(from, max),
+        head: Math.min(to, max),
+      },
+      effects: EditorView.scrollIntoView(Math.min(from, max), {
+        y: "center",
+      }),
+    });
+    view.focus();
+  });
 </script>
 
 {#key refreshKey}
@@ -65,6 +86,7 @@
       autofocus
       bind:this={noteView}
       canMinimize={false}
+      oneditorready={(view) => (editorView = view)}
     ></NoteView>
   {/key}
 {/key}

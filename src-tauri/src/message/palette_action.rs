@@ -12,13 +12,7 @@ use crate::message::{
     title::path_to_title,
 };
 
-#[derive(Serialize, Deserialize, TS, Clone)]
-#[ts(export)]
-#[serde(rename_all = "camelCase")]
-pub struct Matched<T> {
-    pub indices: Vec<u32>,
-    pub payload: T,
-}
+pub use brot_searcher::Matched;
 
 #[derive(Serialize, Deserialize, TS, Clone)]
 #[ts(export)]
@@ -28,6 +22,9 @@ pub struct PaletteAction {
     pub icon: Option<String>,
     pub shortcut: Option<String>,
     pub action: PartialAction,
+    /// an indented row, like a content match under its file's row
+    #[serde(default)]
+    pub indent: bool,
 }
 
 pub async fn get_palette_actions(
@@ -128,6 +125,11 @@ async fn generate_palette_actions(
                         _ => path.clone(),
                     };
                 }
+                for arg in &mut args {
+                    if arg == "$note_selection" {
+                        *arg = "0:1".to_owned();
+                    }
+                }
 
                 (
                     title.replace(placeholder, &title_replace),
@@ -155,6 +157,7 @@ async fn generate_palette_actions(
         .into_iter()
         .map(|(title, icon, action, path)| PaletteAction {
             shortcut: shortcut_map.get(&action).cloned(),
+            indent: false,
             title,
             icon,
             action,
@@ -169,9 +172,7 @@ fn modified_ms(path: &std::path::Path) -> Option<u64> {
     Some(elapsed.as_millis() as u64)
 }
 
-/// most recently modified first: the searcher keeps this order for
-/// equal fuzzy scores (and for the empty search), so recency acts as
-/// the tiebreaker
+/// most recently modified first: recency tiebreaks equal fuzzy scores
 fn get_all_note_paths(
     file_derived: &FileDerived,
     notes_dir: Option<&std::path::Path>,

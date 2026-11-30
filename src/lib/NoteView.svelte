@@ -1,6 +1,8 @@
 <script lang="ts">
   import { onDestroy, onMount, tick } from "svelte";
   import type { Note } from "../../src-tauri/bindings/Note";
+  import type { EditorView } from "codemirror";
+
   import Editor from "./Editor.svelte";
   import type { ActionRegistryManager } from "./actions";
   import { platform } from "./platform";
@@ -27,6 +29,7 @@
     path,
     registry = $bindable(),
     onfocus,
+    oneditorready,
     focused,
     autofocus,
     canMinimize,
@@ -35,6 +38,7 @@
     path: string;
     registry: ActionRegistryManager;
     onfocus?: () => void;
+    oneditorready?: (view: EditorView) => void;
     focused: boolean;
     autofocus?: boolean;
     canMinimize?: boolean;
@@ -359,6 +363,7 @@
           bind:registry
           {onfocus}
           {focused}
+          onready={oneditorready}
           onupdate={handleUpdate}
           onselectionchange={handleSelectionChange}
           bind:this={editor}

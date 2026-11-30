@@ -28,6 +28,9 @@ pub async fn read_note(state: &AppState, path: &str) -> Result<Option<Note>> {
 }
 
 pub async fn write_note(state: &AppState, path: &str, note: Note) -> Result<()> {
+    state
+        .content_search_dirty
+        .store(true, std::sync::atomic::Ordering::Relaxed);
     println!("updating note {:?}", path);
 
     state.file_manager.write(path, note.content).await?;
@@ -47,6 +50,9 @@ pub async fn create_note(state: &AppState, title: String) -> Result<Option<Strin
 }
 
 pub async fn delete_note(state: &AppState, path: &str) -> Result<()> {
+    state
+        .content_search_dirty
+        .store(true, std::sync::atomic::Ordering::Relaxed);
     state.file_manager.remove_file(&path).await?;
     state.git.note_written().await;
     Ok(())

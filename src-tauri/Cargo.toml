@@ -40,7 +40,8 @@ futures = "0.3.31"
 brot-git = { path = "crates/brot-git" }
 brot-location = { path = "crates/brot-location" }
 brot-typst = { path = "crates/brot-typst" }
-nucleo = "0.5.0"
+brot-grep = { version = "0.1.0", path = "crates/brot-grep" }
+brot-searcher = { version = "0.1.0", path = "crates/brot-searcher" }
 
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
@@ -64,8 +65,6 @@ serde_json = "1"
 anyhow = "1.0.98"
 ts-rs = { version = "10.1.0", features = ["no-serde-warnings"] }
 
-# keep full debug info for workspace code, but only line tables for
-# dependencies: the linker otherwise rereads full DWARF for typst,
-# libgit2, openssl etc. on every link
+# dependency debug info slows every link; line tables keep backtraces
 [profile.dev.package."*"]
 debug = "line-tables-only"

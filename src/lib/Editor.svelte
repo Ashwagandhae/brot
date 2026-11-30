@@ -50,6 +50,7 @@
     onfocus,
     focused = true,
     onselectionchange,
+    onready,
   }: {
     initContent: string;
     registry: ActionRegistryManager;
@@ -57,6 +58,8 @@
     onfocus?: () => void;
     focused?: boolean;
     onselectionchange?: () => void;
+    /// called once with the created EditorView
+    onready?: (view: EditorView) => void;
   } = $props();
 
   const historyActionKeys = {
@@ -282,7 +285,9 @@
     return view;
   }
   onMount(() => {
-    initRegistry(createView(getPlatformName()));
+    const created = createView(getPlatformName());
+    initRegistry(created);
+    onready?.(created);
   });
   onDestroy(() => {
     view?.destroy();
@@ -316,10 +321,7 @@
     padding-left: 0;
   }
 
-  /* prompts (like helix's `s` select input) would otherwise sit at
-     the window bottom, hidden behind the soft keyboard; the mode bar
-     publishes its top edge, and without a keyboard the panel sits
-     above the nav buttons (64px) */
+  /* keep prompts above the soft keyboard + mode bar */
   #view.android :global(.cm-panels) {
     bottom: var(--mode-panel-bottom, 64px);
   }

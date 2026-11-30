@@ -52,8 +52,7 @@ fn rename_from(commit: &git2::Commit, tracked: &str) -> Option<String> {
     }
 }
 
-/// blocking walk of the repo for the commits that modified `path`,
-/// following rename trailers
+/// the commits that modified `path`, following rename trailers
 pub fn note_history(
     repo_path: &Path,
     path: String,

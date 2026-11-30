@@ -129,7 +129,7 @@ pub fn run() {
                                 .matches(Modifiers::SUPER | Modifiers::SHIFT, Code::Semicolon)
                             {
                                 use crate::message::locater::Locater;
-                                open_window(app.clone(), state.clone(), Locater::New);
+                                open_window(app.clone(), state.clone(), Locater::New, None);
                             }
                         }
                     })

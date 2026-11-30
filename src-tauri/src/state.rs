@@ -5,13 +5,13 @@ use tauri::{App, AppHandle, Manager, path::BaseDirectory};
 use tokio::sync::{Mutex, RwLock};
 
 use brot_git::GitManager;
+use brot_searcher::SearcherManager;
 use brot_typst::previewer::Previewer;
 
 use crate::{
     message::{
         file_manager::FileManager,
         palette_action::PaletteAction,
-        searcher::SearcherManager,
         settings::{Settings, read_settings_file},
         suggester::Suggestion,
     },
@@ -40,6 +40,10 @@ pub struct AppState {
     pub event_manager: Arc<Mutex<EventManager>>,
     pub previewer: Arc<Mutex<Previewer>>,
     pub git: GitManager,
+    /// lazily built file content searcher for palette "/" queries
+    pub content_search: Arc<std::sync::Mutex<Option<brot_grep::ContentSearcher>>>,
+    /// set on note writes so the next content search reloads files
+    pub content_search_dirty: Arc<std::sync::atomic::AtomicBool>,
 }
 
 impl AppState {
@@ -84,6 +88,8 @@ impl AppState {
             event_manager,
             previewer,
             git,
+            content_search: Arc::new(std::sync::Mutex::new(None)),
+            content_search_dirty: Arc::new(std::sync::atomic::AtomicBool::new(true)),
         };
         Ok(state)
     }

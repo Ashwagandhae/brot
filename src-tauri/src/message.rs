@@ -13,7 +13,7 @@ use crate::message::history::{HistoryEntry, note_at_commit, note_history};
 use crate::message::note::update_path;
 use crate::message::palette::{create_palette, delete_palette, search_palette};
 use crate::message::palette_action::{Matched, PaletteAction};
-use crate::message::searcher::SearcherId;
+use brot_searcher::SearcherId;
 use crate::message::settings::read_settings_file;
 use crate::message::suggester::{
     SuggesterSource, Suggestion, create_suggester, delete_suggester, search_suggester,
@@ -33,7 +33,6 @@ pub mod locater;
 pub mod note;
 pub mod palette;
 pub mod palette_action;
-pub mod searcher;
 pub mod settings;
 pub mod suggester;
 pub mod tag;

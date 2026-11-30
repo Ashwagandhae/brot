@@ -12,11 +12,19 @@ use serde::{Deserialize, Serialize};
 use tokio::sync::Mutex;
 use ts_rs::TS;
 
-use crate::message::palette_action::Matched;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, TS)]
 #[ts(export, type = "number & { readonly __tag: unique symbol }")]
 pub struct SearcherId(usize);
+
+#[derive(Serialize, Deserialize, TS, Clone)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct Matched<T> {
+    pub indices: Vec<u32>,
+    pub payload: T,
+}
+
 pub struct SearcherManager<T: Clone + Send + Sync + 'static> {
     palettes: HashMap<SearcherId, Arc<Mutex<Searcher<T>>>>,
     id_counter: usize,

@@ -50,6 +50,7 @@
 <button
   class="top"
   class:selected
+  class:indent={command.indent}
   bind:this={element}
   onmousedown={(event) => event.preventDefault()}
   {onclick}
@@ -94,6 +95,16 @@
   .left {
     display: flex;
     flex-direction: row;
+  }
+  /* content-match rows sit indented under their file's row */
+  .top.indent .left {
+    padding-left: 28px;
+  }
+  .top.indent .title {
+    color: var(--text-weak);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .title {
     padding: 8px 8px 8px 0;

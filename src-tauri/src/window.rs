@@ -116,8 +116,17 @@ pub fn toggle_pinned(app: AppHandle, state: State<'_, AppState>) {
 }
 
 #[tauri::command]
-pub fn open_window(app: AppHandle, state: State<'_, AppState>, locater: Locater) {
-    open_and_get_window(app, state, locater);
+pub fn open_window(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    locater: Locater,
+    selection: Option<String>,
+) {
+    let mut path = locater.into_path();
+    if let (Locater::Note { .. }, Some(selection)) = (&locater, selection) {
+        path = format!("{}&sel={selection}", path.display()).into();
+    }
+    open_and_get_window_at(app, state, path);
 }
 
 #[cfg(target_os = "macos")]
@@ -156,6 +165,31 @@ pub fn open_and_get_window(
     state: State<'_, AppState>,
     locater: Locater,
 ) -> WebviewWindow {
+    let path = locater.into_path();
+    open_and_get_window_at_locater(app, state, locater, path)
+}
+
+/// like open_and_get_window, with a query-extended path
+pub fn open_and_get_window_at(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    path: std::path::PathBuf,
+) -> WebviewWindow {
+    let locater = Locater::from_url(
+        &format!("http://localhost{}", path.display())
+            .parse()
+            .expect("invalid window path"),
+    )
+    .unwrap_or(Locater::Pinned);
+    open_and_get_window_at_locater(app, state, locater, path)
+}
+
+fn open_and_get_window_at_locater(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    locater: Locater,
+    path: std::path::PathBuf,
+) -> WebviewWindow {
     let windows = app.webview_windows();
     let window = windows.values().find(|window| {
         Locater::from_url(&window.url().expect("failed to get window url"))
@@ -174,7 +208,7 @@ pub fn open_and_get_window(
     let mut builder = tauri::webview::WebviewWindowBuilder::new(
         &app,
         label.clone(),
-        tauri::WebviewUrl::App(locater.into_path()),
+        tauri::WebviewUrl::App(path),
     )
     .title_bar_style(tauri::TitleBarStyle::Overlay)
     .visible(false)

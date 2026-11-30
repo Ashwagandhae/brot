@@ -34,8 +34,7 @@ pub async fn current_location(handle: &AppHandle) -> Option<(f64, f64)> {
     }
 }
 
-/// warms up location services (prompting for permission if needed) so
-/// a fix is already available by the time the first commit asks
+/// warms up location services so a fix is ready for the first commit
 pub fn init(handle: &AppHandle) {
     #[cfg(target_os = "macos")]
     macos::init(handle);
@@ -52,14 +51,12 @@ mod macos {
     use tauri::AppHandle;
 
     struct ManagerHolder(Retained<CLLocationManager>);
-    // the manager is only ever created and used on the main thread;
-    // the holder just lives in a static so it survives between reads
+    // only ever touched on the main thread
     unsafe impl Send for ManagerHolder {}
 
     static MANAGER: Mutex<Option<ManagerHolder>> = Mutex::new(None);
 
-    /// must run on the main thread (CLLocationManager wants a runloop
-    /// for its callbacks); returns the latest position fix, if any
+    /// must run on the main thread
     fn read_location() -> Option<(f64, f64)> {
         let mut guard = MANAGER.lock().unwrap();
         let holder = guard.get_or_insert_with(|| {
@@ -70,7 +67,6 @@ mod macos {
         });
         let status = unsafe { holder.0.authorizationStatus() };
         if status == CLAuthorizationStatus::NotDetermined {
-            // the prompt only appears once the app can present it, so
             // keep asking until the user decides
             unsafe { holder.0.requestWhenInUseAuthorization() };
         }
@@ -103,7 +99,6 @@ mod mobile {
 
     pub async fn current(handle: &AppHandle) -> Option<(f64, f64)> {
         let handle = handle.clone();
-        // the plugin calls block on a round trip into the platform
         tokio::task::spawn_blocking(move || {
             let geolocation = handle.geolocation();
             let mut permissions = geolocation.check_permissions().ok()?;

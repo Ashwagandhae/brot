@@ -11,6 +11,7 @@ import {
 
 export type ArgTypesMap = {
 	locater: Locater;
+	selection: { from: number; to: number };
 	notePath: string;
 	insertion: "above" | "below";
 	boolean: boolean;
@@ -40,6 +41,10 @@ export const parsers: {
 	boolean: (val) => val === "true",
 	palette: (val) => val,
 	locater: (val) => val as Locater,
+	selection: (val) => {
+		const [from, to] = val.split(":").map(Number);
+		return { from, to };
+	},
 	number: unwrapParse(parseNumberFromString),
 	url: unwrapParse(parseUrlFromString),
 	lang: unwrapParse(parseLangFromString),

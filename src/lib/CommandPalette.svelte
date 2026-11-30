@@ -20,8 +20,13 @@
   let commands: CommandChoice<T>[] = $state([]);
 
   $effect(() => {
+    const searched = search;
     (async () => {
-      commands = await provider.search(search, 0, 10);
+      const result = await provider.search(searched, 0, 10);
+      // don't let a slow response clobber a newer query's results
+      if (searched === search) {
+        commands = result;
+      }
     })();
   });
 
@@ -44,12 +49,13 @@
       event.preventDefault();
     }
     if (newSelectedIndex >= commands.length) {
-      let newCommands = await provider.search(
-        search,
-        commands.length,
-        commands.length + 10,
-      );
-      commands = [...commands, ...newCommands];
+      const start = commands.length;
+      const searched = search;
+      let newCommands = await provider.search(search, start, start + 10);
+      // drop concurrent/stale fetches of the same page
+      if (commands.length === start && searched === search) {
+        commands = [...commands, ...newCommands];
+      }
     }
     selectedIndex = Math.max(
       0,

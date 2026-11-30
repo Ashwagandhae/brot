@@ -9,12 +9,10 @@ let cached: Platform | null = null;
 
 export function getPlatformName(): Platform {
   if (cached == null) {
+    // only the Android System WebView carries "Android" in its UA
     cached = !isTauri()
       ? "tab"
-      : // the Android System WebView always carries "Android" in its
-        // user agent, desktop WKWebView/WebView2 never do, so platform
-        // detection needs no round trip to the backend
-        navigator.userAgent.includes("Android")
+      : navigator.userAgent.includes("Android")
         ? "android"
         : "window";
   }
@@ -27,11 +25,12 @@ export function isTauri(): boolean {
 
 export let platform: Writable<Platform> = writable(getPlatformName());
 
-export async function openExternal(locater: Locater) {
+export async function openExternal(locater: Locater, selection?: string | null) {
   if (getPlatformName() == "tab") {
-    window.open(locaterToUrl(locater), "_blank");
+    const url = locaterToUrl(locater);
+    window.open(selection == null ? url : `${url}&sel=${selection}`, "_blank");
   } else {
-    invoke("open_window", { locater });
+    invoke("open_window", { locater, selection });
   }
 }
 

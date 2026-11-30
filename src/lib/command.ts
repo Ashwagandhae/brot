@@ -29,6 +29,8 @@ export type CommandChoice<T> = {
   shortcut: string | null;
   payload: T;
   path: string | null;
+  /// rendered indented, like a content match under its file row
+  indent?: boolean;
 };
 
 export type PaletteType =
@@ -105,9 +107,9 @@ class PaletteCommandProvider implements CommandProvider<PartialAction> {
     return res.map((matched) => {
       let {
         indices,
-        payload: { title, icon, shortcut, action, path },
+        payload: { title, icon, shortcut, action, path, indent },
       } = matched;
-      return { title, indices, icon, shortcut, payload: action, path };
+      return { title, indices, icon, shortcut, payload: action, path, indent };
     });
   }
 

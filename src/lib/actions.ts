@@ -7,7 +7,7 @@ import type { EditorView } from "codemirror";
 export const actions = {
 	openPalette: ["palette"],
 	editNoteTitle: [],
-	goto: ["boolean", "locater"],
+	goto: ["boolean", "locater", "selection"],
 	toggleNoteMinimized: [],
 	saveNote: [],
 	saveWindowState: [],
@@ -71,9 +71,8 @@ export class ArgsFilter {
 		this.argSetFilters = argSetFilters;
 	}
 
-	// assigned below the class: as `static` initializers referencing
-	// the class's own name, the minifier rewrites them into a not yet
-	// assigned variable, which blanks the whole production build
+	// assigned below the class: self-referencing static initializers
+	// break under minification
 	static alwaysMatch: ArgsFilter;
 	static neverMatch: ArgsFilter;
 

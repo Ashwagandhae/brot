@@ -50,6 +50,7 @@ export const argPaletteMap: ArgPaletteMap = {
     ],
   }),
   locater: withProps(UnsupportedArg<"locater">, { argType: "locater" }),
+  selection: withProps(UnsupportedArg<"selection">, { argType: "selection" }),
   notePath: withProps(UnsupportedArg<"notePath">, { argType: "notePath" }),
   lang: withProps(TextChecker<string>, { toVal: parseLangFromString }),
   latex: withProps(TextChecker<LatexRender>, {
