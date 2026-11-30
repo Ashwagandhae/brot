@@ -18,7 +18,15 @@ pub trait GitHost: Send + Sync + 'static {
     fn spawn(&self, future: BoxFuture<'static, ()>);
     fn emit_status(&self, status: SyncStatus);
     fn emit_files_changed(&self);
-    fn current_location(&self) -> BoxFuture<'static, Option<(f64, f64)>>;
+    fn current_location(&self) -> BoxFuture<'static, Option<GeoLocation>>;
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct GeoLocation {
+    pub lat: f64,
+    pub lon: f64,
+    /// meters above sea level, when the fix includes it
+    pub alt: Option<f64>,
 }
 
 /// how long the user must be idle after the last save before a commit
@@ -431,8 +439,8 @@ async fn repo_task<T: Send + 'static>(
 }
 
 /// appends the device position as a Geo-Lat/Geo-Lon trailer block
-fn with_geo_trailers(message: String, location: Option<(f64, f64)>) -> String {
-    let Some((lat, lon)) = location else {
+fn with_geo_trailers(message: String, location: Option<GeoLocation>) -> String {
+    let Some(location) = location else {
         return message;
     };
     let mut out = message;
@@ -443,7 +451,13 @@ fn with_geo_trailers(message: String, location: Option<(f64, f64)>) -> String {
         // no trailer block yet: start one
         out.push('\n');
     }
-    out.push_str(&format!("Geo-Lat: {lat}\nGeo-Lon: {lon}\n"));
+    out.push_str(&format!(
+        "Geo-Lat: {}\nGeo-Lon: {}\n",
+        location.lat, location.lon
+    ));
+    if let Some(alt) = location.alt {
+        out.push_str(&format!("Geo-Alt: {alt}\n"));
+    }
     out
 }
 
@@ -656,5 +670,26 @@ fn repo_status(repo: &Repository) -> Result<SyncStatus> {
         Ok(SyncStatus::Synced)
     } else {
         Ok(SyncStatus::Unsynced)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn geo_trailers_include_altitude() {
+        let location = GeoLocation {
+            lat: 1.5,
+            lon: -2.25,
+            alt: Some(320.0),
+        };
+        let message = with_geo_trailers("brot".to_owned(), Some(location));
+        assert_eq!(message, "brot\n\nGeo-Lat: 1.5\nGeo-Lon: -2.25\nGeo-Alt: 320\n");
+
+        let no_alt = with_geo_trailers("brot".to_owned(), Some(GeoLocation { alt: None, ..location }));
+        assert!(!no_alt.contains("Geo-Alt"));
+
+        assert_eq!(with_geo_trailers("brot".to_owned(), None), "brot");
     }
 }

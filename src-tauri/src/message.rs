@@ -282,9 +282,7 @@ pub async fn handle_message(message: ClientMessage, state: &AppState) -> Result<
             Ok(ServerMessage::GitCommit)
         }
         GetLocation => Ok(ServerMessage::GetLocation(
-            crate::device_location::current_location(&state.handle)
-                .await
-                .map(|(lat, lon)| GeoPosition { lat, lon }),
+            crate::device_location::current_location(&state.handle).await,
         )),
         GetGitStatus => Ok(ServerMessage::GetGitStatus(state.git.status().await)),
         GetGitSyncDetail => Ok(ServerMessage::GetGitSyncDetail(state.git.detail().await)),

@@ -56,7 +56,6 @@ fn rename_from(commit: &git2::Commit, tracked: &str) -> Option<String> {
 pub fn note_history(
     repo_path: &Path,
     path: String,
-    current_location: Option<(f64, f64)>,
     named_locations: &[NamedLocation],
 ) -> Result<Vec<HistoryEntry>> {
     {
@@ -116,7 +115,7 @@ pub fn note_history(
                     added,
                     removed,
                     location: geo_trailers(&commit)
-                        .map(|coords| location_name(coords, current_location, &named_locations)),
+                        .map(|coords| location_name(coords, &named_locations)),
                 });
             }
             if let Some(from) = renamed_from {

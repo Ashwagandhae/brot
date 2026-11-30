@@ -8,6 +8,7 @@
     toggleFold,
     unfoldAll,
   } from "@codemirror/language";
+  import { errorMessage } from "./error";
   import { msg } from "./message";
   import { getPlatformName, isTauri, type Platform } from "./platform";
 
@@ -201,10 +202,14 @@
       async insertLocationMetadata() {
         if (view == null) return;
         const position = await msg("getLocation");
-        if (position == null) return;
+        if (position == null) {
+          errorMessage.set("location unavailable");
+          return;
+        }
+        const alt = position.alt == null ? "" : `, alt: ${position.alt}`;
         view.dispatch(
           view.state.replaceSelection(
-            `#metadata((lat: ${position.lat}, lon: ${position.lon}))`,
+            `#metadata((lat: ${position.lat}, lon: ${position.lon}${alt}))`,
           ),
         );
       },

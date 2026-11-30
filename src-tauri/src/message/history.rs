@@ -6,7 +6,6 @@ use crate::state::AppState;
 
 pub async fn note_history(state: &AppState, path: String) -> Result<Vec<HistoryEntry>> {
     let repo_path = state.git.repo_path().context("no notes repo")?;
-    let current_location = crate::device_location::current_location(&state.handle).await;
     let named_locations: Vec<NamedLocation> = state
         .file_manager
         .derived()
@@ -16,7 +15,7 @@ pub async fn note_history(state: &AppState, path: String) -> Result<Vec<HistoryE
         .cloned()
         .collect();
     tokio::task::spawn_blocking(move || {
-        brot_git::history::note_history(&repo_path, path, current_location, &named_locations)
+        brot_git::history::note_history(&repo_path, path, &named_locations)
     })
     .await?
 }

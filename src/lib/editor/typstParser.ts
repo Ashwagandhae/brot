@@ -7,6 +7,7 @@ import {
 	NodeType,
 	type TreeFragment,
 	NodeSet,
+	NodeProp,
 	Parser,
 	type NodePropSource,
 	type Input,
@@ -116,7 +117,19 @@ export class TypstParser extends Parser {
 			);
 		}
 		this.parserClass = TypstWasmParser;
-		this.nodeSet = new NodeSet(node_types).extend(highlighting);
+		this.nodeSet = new NodeSet(node_types).extend(
+			highlighting,
+			NodeProp.closedBy.add({
+				LeftParen: ["RightParen"],
+				LeftBracket: ["RightBracket"],
+				LeftBrace: ["RightBrace"],
+			}),
+			NodeProp.openedBy.add({
+				RightParen: ["LeftParen"],
+				RightBracket: ["LeftBracket"],
+				RightBrace: ["LeftBrace"],
+			}),
+		);
 	}
 	// the wasm module is imported statically above: top-level await in its
 	// module graph makes the bundler sequence it before dependents, and ssr
@@ -126,7 +139,6 @@ export class TypstParser extends Parser {
 		return new TypstParser(highlighting, TypstWasmParser);
 	}
 
-	/// Get an update listener for syncing typst parser state with the document
 	updateListener() {
 		const parser = this;
 		return StateField.define({
@@ -144,14 +156,10 @@ export class TypstParser extends Parser {
 				if (transaction.docChanged) {
 					const newText = transaction.newDoc.toString();
 
-					// already in sync: the language reparsed from scratch
-					// during this same transaction, before this field ran
 					if (parser.doc === newText) {
 						return null;
 					}
 
-					// parser holds some other document state entirely;
-					// force a rebuild instead of corrupting the tree
 					if (
 						parser.parser &&
 						parser.doc !== transaction.startState.doc.toString()

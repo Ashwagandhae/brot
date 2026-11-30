@@ -19,9 +19,16 @@ impl GitHost for TauriGitHost {
         let _ = self.0.emit("git-files-changed", ());
     }
 
-    fn current_location(&self) -> BoxFuture<'static, Option<(f64, f64)>> {
+    fn current_location(&self) -> BoxFuture<'static, Option<brot_git::GeoLocation>> {
         let handle = self.0.clone();
-        Box::pin(async move { crate::device_location::current_location(&handle).await })
+        Box::pin(async move {
+            let position = crate::device_location::current_location(&handle).await?;
+            Some(brot_git::GeoLocation {
+                lat: position.lat,
+                lon: position.lon,
+                alt: position.alt,
+            })
+        })
     }
 }
 

@@ -215,7 +215,7 @@ impl FileUpdateWatcher for Locations {
                     name: meta.name.unwrap_or(default_name),
                     lat: meta.lat,
                     lon: meta.lon,
-                    radius: meta.radius.unwrap_or(200.0),
+                    radius: meta.radius.unwrap_or(50.0),
                 },
             );
         }))
