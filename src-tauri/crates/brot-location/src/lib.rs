@@ -1,8 +1,20 @@
+//! Turning coordinates into short place names: user-defined named
+//! places, and reverse-geocoded names deduplicated against the
+//! device's current location.
+
 use std::sync::OnceLock;
 
 use reverse_geocoder::ReverseGeocoder;
 
-use crate::message::file_derived::NamedLocation;
+/// a user-defined place (from a note tagged @location) that labels
+/// coordinates within `radius` meters of it
+#[derive(Debug, Clone)]
+pub struct NamedLocation {
+    pub name: String,
+    pub lat: f64,
+    pub lon: f64,
+    pub radius: f64,
+}
 
 fn geocoder() -> &'static ReverseGeocoder {
     static GEOCODER: OnceLock<ReverseGeocoder> = OnceLock::new();

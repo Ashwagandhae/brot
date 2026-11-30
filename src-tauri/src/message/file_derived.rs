@@ -4,8 +4,10 @@ use anyhow::Result;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use ts_rs::TS;
 
+use brot_location::NamedLocation;
+use brot_typst::extract_first_metadata;
+
 use crate::{
-    extract_typst::extract_first_metadata,
     message::{
         action::Actions,
         file_manager::LazyFile,
@@ -165,14 +167,6 @@ pub struct LocationNoteMeta {
     lon: f64,
     radius: Option<f64>,
     name: Option<String>,
-}
-
-#[derive(Debug, Clone)]
-pub struct NamedLocation {
-    pub name: String,
-    pub lat: f64,
-    pub lon: f64,
-    pub radius: f64,
 }
 
 #[derive(Debug, Clone)]

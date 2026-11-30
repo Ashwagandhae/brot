@@ -15,12 +15,10 @@ use window_state::update_window_state;
 use crate::message::ServerResult;
 
 pub mod clipboard;
-pub mod extract_typst;
 pub mod device_location;
-pub mod git_sync;
+pub mod git_host;
 pub mod message;
 pub mod missed_events;
-pub mod previewer;
 pub mod server;
 pub mod state;
 pub mod window_state;

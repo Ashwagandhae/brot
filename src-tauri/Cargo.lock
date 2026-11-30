@@ -640,20 +640,16 @@ dependencies = [
  "actix-rt",
  "actix-web",
  "anyhow",
- "comemo",
- "ecow 0.3.1",
- "foreign-types 0.3.2",
+ "brot-git",
+ "brot-location",
+ "brot-typst",
  "futures",
- "git2",
- "libgit2-sys",
  "nucleo",
  "objc2",
  "objc2-app-kit",
  "objc2-core-location",
  "objc2-foundation",
- "openssl",
  "regex",
- "reverse_geocoder",
  "serde",
  "serde_json",
  "tauri",
@@ -668,6 +664,40 @@ dependencies = [
  "tauri-plugin-shell",
  "tokio",
  "toml 0.8.23",
+ "ts-rs",
+]
+
+[[package]]
+name = "brot-git"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "brot-location",
+ "foreign-types 0.3.2",
+ "futures",
+ "git2",
+ "libgit2-sys",
+ "openssl",
+ "serde",
+ "tokio",
+ "ts-rs",
+]
+
+[[package]]
+name = "brot-location"
+version = "0.1.0"
+dependencies = [
+ "reverse_geocoder",
+]
+
+[[package]]
+name = "brot-typst"
+version = "0.1.0"
+dependencies = [
+ "comemo",
+ "ecow 0.3.1",
+ "serde",
+ "serde_json",
  "ts-rs",
  "typst",
  "typst-html",

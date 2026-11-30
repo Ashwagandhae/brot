@@ -18,9 +18,9 @@ use crate::message::settings::read_settings_file;
 use crate::message::suggester::{
     SuggesterSource, Suggestion, create_suggester, delete_suggester, search_suggester,
 };
-use crate::git_sync::{SyncDetail, SyncStatus};
-use crate::previewer::utf16::Utf16Index;
-use crate::previewer::{PreviewerResult, SelectionHtmlResult, SourceChange};
+use brot_git::{SyncDetail, SyncStatus};
+use brot_typst::previewer::utf16::Utf16Index;
+use brot_typst::previewer::{PreviewerResult, SelectionHtmlResult, SourceChange};
 use crate::state::AppState;
 
 use anyhow::{Context, Result};
@@ -30,7 +30,6 @@ pub mod file_derived;
 pub mod file_manager;
 pub mod history;
 pub mod locater;
-pub mod location;
 pub mod note;
 pub mod palette;
 pub mod palette_action;

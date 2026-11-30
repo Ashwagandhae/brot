@@ -8,7 +8,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
-    "export-bindings": "cd src-tauri && cargo test export_bindings && cd -",
+    "export-bindings": "cd src-tauri && TS_RS_EXPORT_DIR=$PWD/bindings cargo test --workspace export_bindings && cd -",
     "check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
     "tauri": "tauri",
     "build:install": "tauri build --bundles app && rm -rf /Applications/brot.app && ditto src-tauri/target/release/bundle/macos/brot.app /Applications/brot.app",

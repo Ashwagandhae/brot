@@ -46,7 +46,10 @@ pub fn read_settings_file(config_path: &PathBuf) -> Result<Settings> {
 pub async fn write_settings(state: &AppState, settings: Settings) -> Result<()> {
     println!("writing settings");
     write_settings_file(&state.config_path, &settings).await?;
-    state.git.update_settings(&settings).await;
+    state
+        .git
+        .update_config(crate::git_host::git_config_from_settings(&settings))
+        .await;
     (*state.settings.lock().await) = settings;
     Ok(())
 }

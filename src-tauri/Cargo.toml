@@ -37,42 +37,11 @@ tauri-plugin-shell = "2"
 tauri-plugin-clipboard-manager = "2"
 toml = "0.8.23"
 futures = "0.3.31"
+brot-git = { path = "crates/brot-git" }
+brot-location = { path = "crates/brot-location" }
+brot-typst = { path = "crates/brot-typst" }
 nucleo = "0.5.0"
-typst = "0.15.0"
-typst-html = "0.15.0"
-typst-library = "0.15.0"
-typst-svg = "0.15.0"
-comemo = "0.5.1"
-ecow = "0.3.0"
-openssl = { version = "0.10", features = [
-  "vendored",
-] } # need to do this due to typst dependency
-git2 = { version = "0.20", default-features = false, features = [
-  "https",
-  "vendored-libgit2",
-  "vendored-openssl",
-] }
-# android: used to load the bundled CA roots into libgit2 from memory
-# (the vendored openssl is built with no-stdio there, so it cannot read
-# certificate files at all)
-libgit2-sys = "0.18"
-foreign-types = "0.3"
-reverse_geocoder = "4.1.1"
 
-[dependencies.typst-kit]
-version = "0.15.0"
-features = [
-  "bundle",
-  "embedded-fonts",
-  "scan-fonts",
-  "system-packages",
-  "universe-packages",
-  "datetime",
-  "emit-diagnostics",
-  "system-downloader",
-  "watcher",
-  "timer",
-]
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 tauri-plugin-global-shortcut = "2"
@@ -85,3 +54,12 @@ tauri-plugin-geolocation = "2.5.0"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2-core-location = "0.3.2"
+
+[workspace]
+members = ["crates/*"]
+
+[workspace.dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+anyhow = "1.0.98"
+ts-rs = { version = "10.1.0", features = ["no-serde-warnings"] }

@@ -1,0 +1,30 @@
+[package]
+name = "brot-typst"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+ts-rs.workspace = true
+typst = "0.15.0"
+typst-html = "0.15.0"
+typst-library = "0.15.0"
+typst-svg = "0.15.0"
+comemo = "0.5.1"
+ecow = "0.3.0"
+
+[dependencies.typst-kit]
+version = "0.15.0"
+features = [
+  "bundle",
+  "embedded-fonts",
+  "scan-fonts",
+  "system-packages",
+  "universe-packages",
+  "datetime",
+  "emit-diagnostics",
+  "system-downloader",
+  "watcher",
+  "timer",
+]

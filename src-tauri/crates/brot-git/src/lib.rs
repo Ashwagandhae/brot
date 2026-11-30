@@ -3,16 +3,25 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, anyhow};
+use futures::future::BoxFuture;
 use git2::{
     Cred, FetchOptions, FileFavor, MergeOptions, PushOptions, Remote, RemoteCallbacks, Repository,
     Signature,
 };
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Emitter};
 use tokio::sync::Mutex;
 use ts_rs::TS;
 
-use crate::message::settings::Settings;
+pub mod history;
+
+/// what the embedding application provides to the git manager: task
+/// spawning, status events, and the device position for trailers
+pub trait GitHost: Send + Sync + 'static {
+    fn spawn(&self, future: BoxFuture<'static, ()>);
+    fn emit_status(&self, status: SyncStatus);
+    fn emit_files_changed(&self);
+    fn current_location(&self) -> BoxFuture<'static, Option<(f64, f64)>>;
+}
 
 /// how long the user must be idle after the last save before a commit
 const IDLE_COMMIT: Duration = Duration::from_secs(30);
@@ -69,21 +78,12 @@ fn now_ms() -> u64 {
 }
 
 #[derive(Debug, Clone)]
-struct GitConfig {
-    url: String,
-    username: Option<String>,
-    token: Option<String>,
+pub struct GitConfig {
+    pub url: String,
+    pub username: Option<String>,
+    pub token: Option<String>,
 }
 
-impl GitConfig {
-    fn from_settings(settings: &Settings) -> Option<Self> {
-        Some(Self {
-            url: settings.git_url.clone().filter(|url| !url.is_empty())?,
-            username: settings.git_username.clone().filter(|u| !u.is_empty()),
-            token: settings.git_token.clone().filter(|t| !t.is_empty()),
-        })
-    }
-}
 
 struct Timers {
     idle_deadline: Option<Instant>,
@@ -102,16 +102,20 @@ struct Inner {
     last_sync: Mutex<Option<LastSync>>,
     /// serializes all git operations
     op_lock: Mutex<()>,
-    handle: AppHandle,
+    host: Box<dyn GitHost>,
 }
 
 impl GitManager {
-    pub fn new(handle: AppHandle, repo_path: Option<PathBuf>, settings: &Settings) -> Self {
-        install_ca_bundle(&handle);
+    pub fn new(
+        host: impl GitHost,
+        repo_path: Option<PathBuf>,
+        config: Option<GitConfig>,
+    ) -> Self {
+        install_ca_bundle();
         Self {
             inner: Arc::new(Inner {
                 repo_path,
-                config: Mutex::new(GitConfig::from_settings(settings)),
+                config: Mutex::new(config),
                 status: Mutex::new(SyncStatus::Synced),
                 timers: Mutex::new(Timers {
                     idle_deadline: None,
@@ -119,13 +123,13 @@ impl GitManager {
                 }),
                 last_sync: Mutex::new(None),
                 op_lock: Mutex::new(()),
-                handle,
+                host: Box::new(host),
             }),
         }
     }
 
-    pub async fn update_settings(&self, settings: &Settings) {
-        *self.inner.config.lock().await = GitConfig::from_settings(settings);
+    pub async fn update_config(&self, config: Option<GitConfig>) {
+        *self.inner.config.lock().await = config;
     }
 
     pub async fn status(&self) -> SyncStatus {
@@ -178,7 +182,7 @@ impl GitManager {
     /// spawns the background worker
     pub fn spawn_worker(&self) {
         let inner = self.inner.clone();
-        tauri::async_runtime::spawn(async move {
+        self.inner.host.spawn(Box::pin(async move {
             // sync on app start
             inner.sync_task().await;
 
@@ -204,7 +208,7 @@ impl GitManager {
                     inner.sync_task().await;
                 }
             }
-        });
+        }));
     }
 
     pub fn repo_path(&self) -> Option<PathBuf> {
@@ -213,16 +217,16 @@ impl GitManager {
 
     pub fn request_sync(&self) {
         let inner = self.inner.clone();
-        tauri::async_runtime::spawn(async move {
+        self.inner.host.spawn(Box::pin(async move {
             inner.sync_task().await;
-        });
+        }));
     }
 
     pub fn request_commit(&self) {
         let inner = self.inner.clone();
-        tauri::async_runtime::spawn(async move {
+        self.inner.host.spawn(Box::pin(async move {
             inner.commit_task().await;
-        });
+        }));
     }
 
     pub async fn pause_commits(&self) -> CommitPause<'_> {
@@ -247,7 +251,7 @@ impl Inner {
         let mut lock = self.status.lock().await;
         if *lock != status {
             *lock = status;
-            let _ = self.handle.emit("git-status", status);
+            self.host.emit_status(status);
         }
     }
 
@@ -259,10 +263,7 @@ impl Inner {
 
     /// `base` stamped with the device's current position as trailers
     async fn commit_message(&self, base: String) -> String {
-        with_geo_trailers(
-            base,
-            crate::device_location::current_location(&self.handle).await,
-        )
+        with_geo_trailers(base, self.host.current_location().await)
     }
 
     async fn commit_task(&self) {
@@ -309,7 +310,7 @@ impl Inner {
                 self.record_sync(None).await;
                 self.set_status(status).await;
                 if pulled_changes {
-                    let _ = self.handle.emit("git-files-changed", ());
+                    self.host.emit_files_changed();
                 }
             }
             Err(e) => {
@@ -338,13 +339,14 @@ impl Inner {
 /// certificates don't validate.
 /// To fix, install Mozilla roots and tell libgit2 to use them.
 #[cfg(target_os = "android")]
-fn install_ca_bundle(_handle: &AppHandle) {
+fn install_ca_bundle() {
     use foreign_types::ForeignType;
     let result = (|| -> Result<()> {
         // openssl is built for android with no-stdio, so file
         // based loading doesn't work, so we load certificates
         // in-memory
-        let certs = openssl::x509::X509::stack_from_pem(include_bytes!("../certs/cacert.pem"))?;
+        let certs =
+            openssl::x509::X509::stack_from_pem(include_bytes!("../../../certs/cacert.pem"))?;
         unsafe {
             libgit2_sys::git_libgit2_init();
             for cert in &certs {
@@ -365,7 +367,7 @@ fn install_ca_bundle(_handle: &AppHandle) {
 }
 
 #[cfg(not(target_os = "android"))]
-fn install_ca_bundle(_handle: &AppHandle) {}
+fn install_ca_bundle() {}
 
 fn callbacks(config: &GitConfig) -> RemoteCallbacks<'_> {
     let mut callbacks = RemoteCallbacks::new();
