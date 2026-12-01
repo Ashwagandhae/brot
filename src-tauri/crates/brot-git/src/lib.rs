@@ -13,6 +13,7 @@ use tokio::sync::Mutex;
 use ts_rs::TS;
 
 pub mod history;
+pub mod maintenance;
 
 pub trait GitHost: Send + Sync + 'static {
     fn spawn(&self, future: BoxFuture<'static, ()>);
@@ -184,6 +185,15 @@ impl GitManager {
     pub fn spawn_worker(&self) {
         let inner = self.inner.clone();
         self.inner.host.spawn(Box::pin(async move {
+            if let Some(path) = inner.repo_path.clone() {
+                let _ = tokio::task::spawn_blocking(move || {
+                    if let Err(e) = crate::maintenance::maintain_repo(&path) {
+                        eprintln!("git maintenance failed: {e:?}");
+                    }
+                })
+                .await;
+            }
+
             // sync on app start
             inner.sync_task().await;
 

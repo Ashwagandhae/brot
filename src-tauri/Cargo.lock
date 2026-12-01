@@ -680,6 +680,7 @@ dependencies = [
  "libgit2-sys",
  "openssl",
  "serde",
+ "tempfile",
  "tokio",
  "ts-rs",
 ]
