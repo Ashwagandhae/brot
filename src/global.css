@@ -92,8 +92,6 @@ body {
   color: var(--text);
 
   background: var(--back-gradient);
-  background-attachment: fixed;
-  background-size: cover;
 }
 
 /* form elements don't inherit the document font by default */

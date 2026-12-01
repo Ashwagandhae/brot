@@ -36,13 +36,20 @@
       <ActionButton
         icon="plus"
         selected={$viewState?.type == "new"}
-        onclick={() => runAction({ key: "goto", parsedArgs: [false, "new", { from: 0, to: 1 }] })}
+        onclick={() =>
+          runAction({
+            key: "goto",
+            parsedArgs: [false, "new", { from: 0, to: 1 }],
+          })}
       ></ActionButton>
       <ActionButton
         icon="hamburger"
         selected={$viewState?.type == "pinned"}
         onclick={() =>
-          runAction({ key: "goto", parsedArgs: [false, "pinned", { from: 0, to: 1 }] })}
+          runAction({
+            key: "goto",
+            parsedArgs: [false, "pinned", { from: 0, to: 1 }],
+          })}
       ></ActionButton>
       <ActionButton
         icon="dots"
@@ -54,7 +61,10 @@
         icon="gear"
         selected={$viewState?.type == "settings"}
         onclick={() =>
-          runAction({ key: "goto", parsedArgs: [false, "settings", { from: 0, to: 1 }] })}
+          runAction({
+            key: "goto",
+            parsedArgs: [false, "settings", { from: 0, to: 1 }],
+          })}
       ></ActionButton>
       <ActionButton
         icon={syncIcons[$syncStatus]}
@@ -86,8 +96,6 @@
     width: 100%;
     font-size: 16px;
     background: var(--back);
-    background-attachment: fixed;
-    background-size: cover;
     z-index: 1;
     overflow: hidden;
   }

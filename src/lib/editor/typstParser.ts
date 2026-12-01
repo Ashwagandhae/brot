@@ -12,8 +12,6 @@ import {
 	type NodePropSource,
 	type Input,
 	type PartialParse,
-	type SyntaxNode,
-	type TreeBuffer,
 } from "@lezer/common";
 // @ts-ignore
 import { TypstWasmParser } from "@codemirror-lang-typst/wasm/typst_syntax.js";
@@ -21,7 +19,7 @@ import { TypstWasmParser } from "@codemirror-lang-typst/wasm/typst_syntax.js";
 import type { TypstWasmParser as TypstWasmParserType } from "@codemirror-lang-typst/wasm/typst_syntax.js";
 import { StateField } from "@codemirror/state";
 import { language } from "@codemirror/language";
-import { mixedLanguageReplacer } from "./typstMixedLanguage.js";
+import { typstMixedParse } from "./typstMixedLanguage.js";
 
 export class TypstParseContext implements PartialParse {
 	private parsed: number;
@@ -44,7 +42,7 @@ export class TypstParseContext implements PartialParse {
 	}
 
 	advance() {
-		return this.parser.tree(this.input);
+		return this.parser.tree();
 	}
 
 	stopAt(pos: number) {
@@ -71,23 +69,6 @@ type UpdateParent = {
 	new: number;
 };
 
-// type Mutable<T> = { -readonly [P in keyof T]: T[P] };
-class ChudInput {
-	doc: string;
-	length: number;
-	lineChunks: boolean;
-	constructor(doc: string) {
-		this.doc = doc;
-		this.length = doc.length;
-		this.lineChunks = false;
-	}
-	chunk(from: number): string {
-		return this.doc.slice(from);
-	}
-	read(from: number, to: number): string {
-		return this.doc.slice(from, to);
-	}
-}
 export class TypstParser extends Parser {
 	/// @internal
 	parser: TypstWasmParserType | null;
@@ -186,27 +167,31 @@ export class TypstParser extends Parser {
 
 					let applied = false;
 
-					for (let i = pendingEdits.length - 1; i >= 0; i--) {
-						const { fromA, toA, insertedText } = pendingEdits[i];
+					try {
+						for (let i = pendingEdits.length - 1; i >= 0; i--) {
+							const { fromA, toA, insertedText } = pendingEdits[i];
 
-						// If the parser was destroyed in a previous iteration of this loop, stop.
-						if (!parser.parser) break;
+							// If the parser was destroyed in a previous iteration of this loop, stop.
+							if (!parser.parser) break;
 
-						const edits = parser.parser.edit(fromA, toA, insertedText);
+							const edits = parser.parser.edit(fromA, toA, insertedText);
 
-						if (edits?.full_update) {
-							parser.clearParser();
+							if (edits?.full_update) {
+								parser.clearParser();
 
-							break;
-						} else if (edits?.edits) {
-							for (const edit of edits.edits) {
-								parser.applyTreeEdit(
-									edit,
-									new ChudInput(transaction.newDoc.toString()),
-								);
+								break;
+							} else if (edits?.edits) {
+								for (const edit of edits.edits) {
+									parser.applyTreeEdit(edit);
+								}
+								applied = true;
 							}
-							applied = true;
 						}
+					} catch (_) {
+						// a failed incremental update leaves the tree corrupt;
+						// drop it and reparse from scratch
+						parser.clearParser();
+						return null;
 					}
 
 					if (parser.parser) {
@@ -233,13 +218,8 @@ export class TypstParser extends Parser {
 			this.parser = new this.parserClass(text);
 			this.doc = text;
 		}
-		const parse: PartialParse = new TypstParseContext(
-			this,
-			input,
-			fragments,
-			ranges,
-		);
-		return parse;
+		const parse = new TypstParseContext(this, input, fragments, ranges);
+		return typstMixedParse(parse, input, fragments, ranges);
 	}
 
 	clearTree() {
@@ -264,12 +244,14 @@ export class TypstParser extends Parser {
 	/// This should be called when the editor state is being replaced, which won't cause
 	/// a document change event and will cause the parse lose sync with the editor.
 	clearParser() {
+		// each wasm parser holds the whole document in wasm memory
+		this.parser?.free();
 		this.parser = null;
 		this.doc = null;
 		this.clearTree();
 	}
 
-	applyTreeEdit(edit: Edit, input: Input) {
+	applyTreeEdit(edit: Edit) {
 		let parent: Tree;
 		let positions: number[];
 		switch (edit.kind) {
@@ -321,65 +303,16 @@ export class TypstParser extends Parser {
 				break;
 			}
 		}
-		if (this.last_tree !== null) {
-			this.last_tree = addMixedLanguage(input, this.last_tree);
-		}
 	}
 
-	tree(input: Input): Tree | null {
+	tree(): Tree | null {
 		if (this.last_tree) return this.last_tree;
 		const parsed = this.parser?.tree();
 		if (parsed == null) return null;
 		this.last_tree = mountPrototypes(this.nodeSet, parsed);
-		this.last_tree = addMixedLanguage(input, this.last_tree);
 
 		return this.last_tree;
 	}
-}
-
-function addMixedLanguage(input: Input, tree: Tree): Tree {
-	return mutateTreeWithNodeReplacer(tree, (node) =>
-		mixedLanguageReplacer(input, node),
-	) as Tree;
-}
-
-function mutateTreeWithNodeReplacer(
-	treeNode: Tree,
-	replacer: (node: SyntaxNode) => Tree | null,
-	absoluteOffset = 0,
-): Tree | TreeBuffer {
-	const syntaxNode = treeNode.topNode;
-
-	Object.defineProperties(syntaxNode, {
-		from: { value: absoluteOffset, configurable: true },
-		to: { value: absoluteOffset + treeNode.length, configurable: true },
-	});
-
-	const replacementTree = replacer(syntaxNode);
-	if (replacementTree !== null) {
-		if (!(replacementTree instanceof Tree)) {
-			throw new TypeError(
-				"Replacer must return a Lezer Tree instance or null.",
-			);
-		}
-
-		return replacementTree;
-	}
-
-	for (let i = 0; i < treeNode.children.length; i++) {
-		const child = treeNode.children[i];
-		const relativePos = treeNode.positions[i];
-
-		if (!(child instanceof Tree)) {
-			// ignore non-Tree children
-			continue;
-		}
-
-		(treeNode.children as (Tree | TreeBuffer)[])[i] =
-			mutateTreeWithNodeReplacer(child, replacer, absoluteOffset + relativePos);
-	}
-
-	return treeNode;
 }
 
 function locateSubTree(tree: Tree, prefix: number[]): Tree {

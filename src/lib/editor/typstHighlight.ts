@@ -44,7 +44,7 @@ export const typstHighlight = styleTags({
 	// "Math": typstTags["Math"],
 	MathText: tags.special(tags.string),
 	MathIdent: tags.special(tags.variableName),
-	"MathShorthand MathAlignPoint MathDelimited MathAttach MathPrimes MathFrac MathRoot":
+	"MathShorthand MathAlignPoint MathDelimited MathAttach MathPrimes MathFrac MathRoot MathFieldAccess MathCall MathArgs":
 		tags.special(tags.contentSeparator),
 
 	Error: tags.invalid,
@@ -58,8 +58,7 @@ export const typstHighlight = styleTags({
 	// "Star" : TODO:
 	// Underscore
 	Dollar: tags.controlKeyword,
-	"Plus Minus Slash Hat": tags.arithmeticOperator,
-	Prime: tags.typeOperator,
+	"Plus Minus Slash Hat Bang": tags.arithmeticOperator,
 	"Eq PlusEq HyphEq SlashEq StarEq": tags.updateOperator,
 	"EqEq ExclEq Lt LtEq Gt GtEq": tags.compareOperator,
 	Arrow: tags.controlOperator,
