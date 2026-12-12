@@ -131,14 +131,16 @@ The library's async selection widening is annotated with
 `userEvent: "select"`, which lets completion map ACTIVE results across
 it — but a still-PENDING query (the ~50ms activation window after a
 keystroke) is cancelled by ANY non-typing selection change regardless
-of annotation. Two remedies, use either or both:
+of annotation. Two remedies:
 
 - `helix({ deferSelectionWidening: (state) => completionStatus(state) != null })`
   holds the widening off (retried every 50ms) while a completion is
-  pending or active;
-- a restart shim: an update listener that calls `startCompletion` when
-  it sees `selectionSet && !docChanged` kill a pending query within
-  ~300ms of an `input.type`.
+  pending or active. In field testing this narrows the window
+  substantially but not to zero;
+- completion-critical hosts should add a restart shim as well: an
+  update listener that calls `startCompletion` when it sees
+  `selectionSet && !docChanged` kill a pending query within ~300ms of
+  an `input.type`.
 
 ### Panels
 
