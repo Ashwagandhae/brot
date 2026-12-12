@@ -1,0 +1,27 @@
+{
+	"name": "broetchen-typst",
+	"version": "0.1.0",
+	"description": "Typst rich-text editing for CodeMirror 6: language, inline markup rendering, lists, headings, folds, themes, and html/markdown conversions",
+	"license": "MIT",
+	"type": "module",
+	"exports": {
+		".": {
+			"types": "./src/index.ts",
+			"import": "./src/index.ts"
+		}
+	},
+	"peerDependencies": {
+		"@codemirror/language": "^6",
+		"@codemirror/language-data": "^6",
+		"@codemirror/state": "^6",
+		"@codemirror/view": "^6",
+		"@lezer/common": "^1",
+		"@lezer/highlight": "^1",
+		"@lezer/javascript": "^1",
+		"@lezer/python": "^1",
+		"codemirror": "^6",
+		"codemirror-lang-typst": "^0.6.0",
+		"lezer-toml": "^1",
+		"pandoc-wasm": "^1"
+	}
+}

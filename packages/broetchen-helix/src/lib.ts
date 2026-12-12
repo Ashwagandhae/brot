@@ -92,6 +92,7 @@ import {
 	yankEffect,
 	readSyncRegister,
 	defaultYankRegister,
+	clipboardTextReader,
 } from "./state";
 import { CommandPanel, panelStyles, panelTheme, statusPanel } from "./panels";
 import {
@@ -141,7 +142,6 @@ import {
 	resetCountAndRegister,
 } from "./commands";
 import { backwardsSearch } from "./search";
-import { openLink } from "../inlineMarkup";
 
 /**
  * @internal
@@ -1705,10 +1705,7 @@ const helixCommandBindings: (options: Options) => {
 		},
 		["f"](view, mode) {
 			let pos = view.state.selection.main.anchor;
-			let linkHandler = options.linkHandler;
-			if (linkHandler != null) {
-				openLink(pos, linkHandler, view.state);
-			}
+			options.openLink?.(pos, view.state);
 			view.dispatch({
 				effects:
 					mode.type === ModeType.Normal ? MODE_EFF.NORMAL : MODE_EFF.SELECT,
@@ -2955,7 +2952,10 @@ export interface Options {
 	 * For instance, registers are global state, while undo/redo history is not.
 	 */
 	globalInit?: EditorState | Snapshot;
-	linkHandler?: (url: string) => void;
+	/// opens the link under pos, however the host defines links
+	openLink?: (pos: number, state: EditorState) => void;
+	/// how the "+" register reads the system clipboard
+	readClipboardText?: () => Promise<string>;
 
 	/**
 	 * Interpret characters typed through an IME as key commands in
@@ -3172,6 +3172,9 @@ export function helix(options: Options = {}): Extension {
 
 	return [
 		...themeExtensions,
+		...(options.readClipboardText
+			? [clipboardTextReader.of(options.readClipboardText)]
+			: []),
 		EditorView.theme({
 			".cm-hx-block-cursor .cm-cursor": {
 				display: "none !important",

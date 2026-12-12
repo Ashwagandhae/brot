@@ -1,5 +1,5 @@
 import { readText } from "@tauri-apps/plugin-clipboard-manager";
-import { paste, type ViewLike } from "./helix/lib";
+import { paste, type ViewLike } from "broetchen-helix";
 import { htmlToTypst, markdownToTypst } from "./pandoc";
 import { isTauri } from "../platform";
 import { msg } from "$lib/message";

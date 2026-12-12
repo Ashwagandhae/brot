@@ -35,6 +35,9 @@
     "@tauri-apps/plugin-opener": "^2",
     "@tauri-apps/plugin-shell": "^2.3.3",
     "@typstyle/typstyle-wasm-bundler": "^0.15.0",
+    "broetchen-helix": "*",
+    "broetchen-typst": "*",
+    "broetchen-typst-preview": "*",
     "chrono-node": "^2.10.3",
     "codemirror": "^6.0.2",
     "codemirror-lang-typst": "^0.6.0",
@@ -62,5 +65,8 @@
     "vite-plugin-svelte-svgr": "^1.0.4",
     "vite-plugin-top-level-await": "^1.6.0",
     "vite-plugin-wasm": "^3.6.0"
-  }
+  },
+  "workspaces": [
+    "packages/*"
+  ]
 }

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import type { HelixMajorMode, HelixModeInfo } from "./editor/helix/lib";
+  import type { HelixMajorMode, HelixModeInfo } from "broetchen-helix";
 
   let {
     mode,

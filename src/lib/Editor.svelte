@@ -48,7 +48,7 @@
     type HelixMajorMode,
     type HelixModeInfo,
     type HistoryAction,
-  } from "./editor/helix/lib";
+  } from "broetchen-helix";
   import ModeBar from "./ModeBar.svelte";
 
   let {

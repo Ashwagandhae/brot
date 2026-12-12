@@ -7,7 +7,10 @@ import { EditorView } from "codemirror";
 import { dynamicHeadingSizes, dynamicHeadingTheme } from "./heading";
 import { indentPlugin, listPlugin, listTheme } from "./list";
 import { wrappingPlugin } from "./wrapping";
-import { helixSelectionLayers } from "./selectionLayers";
+import { helixSelectionLayers } from "broetchen-helix";
+import { readText } from "@tauri-apps/plugin-clipboard-manager";
+import { isTauri } from "../platform";
+import { openLink } from "./inlineMarkup";
 import { tagHighlight } from "./tagHighlight";
 import { typst } from "./typstLang";
 import { oneDarkHighlightStyle } from "@codemirror/theme-one-dark";
@@ -33,8 +36,14 @@ import {
 } from "./copySelection";
 import { pasteHtml, pasteMarkdown, pasteRich } from "./pasteSelection";
 import { syntaxNodeFoldService } from "./fold";
-import { helix, helixModeInfo, type HistoryAction } from "./helix/lib";
-import { commands, type TypableCommand, type ViewLike } from "./helix/lib";
+import {
+	helix,
+	helixModeInfo,
+	commands,
+	type HistoryAction,
+	type TypableCommand,
+	type ViewLike,
+} from "broetchen-helix";
 
 export type Options = {
 	helix: boolean;
@@ -88,7 +97,15 @@ export function typstishLivePreview(options: Options): Extension {
 					config: { "editor.cursor-shape.insert": "bar" },
 					drawSelection: false,
 					imeKeys: options.imeKeys,
-					linkHandler: options.linkHandler,
+					openLink: (pos, state) => {
+						if (options.linkHandler != null) {
+							openLink(pos, options.linkHandler, state);
+						}
+					},
+					readClipboardText: async () =>
+						isTauri()
+							? await readText()
+							: ((await navigator.clipboard?.readText()) ?? ""),
 					copySelection: {
 						rich: copySelectionRich,
 						html: copySelectionHtml,

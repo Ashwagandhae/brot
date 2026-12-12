@@ -22,8 +22,16 @@ import {
 	type NonInsertMode,
 } from "./entities";
 import { pathRegister } from "./lib";
-import { isTauri } from "../../platform";
-import { readText } from "@tauri-apps/plugin-clipboard-manager";
+
+/// how the "+" register reads the system clipboard; hosts with richer
+/// clipboard access (e.g. tauri) override via the helix() option
+export const clipboardTextReader = Facet.define<
+	() => Promise<string>,
+	() => Promise<string>
+>({
+	combine: (values) =>
+		values[0] ?? (async () => (await navigator.clipboard?.readText()) ?? ""),
+});
 
 export const modeEffect = StateEffect.define<ModeState>();
 
@@ -142,9 +150,7 @@ export async function readRegister(
 		case "+": {
 			const yanked = readSyncRegister(state, "+");
 
-			const copied = isTauri()
-				? await readText()
-				: await navigator.clipboard?.readText();
+			const copied = await state.facet(clipboardTextReader)();
 
 			if (yanked?.map((yank) => yank.toString()).join("\n") === copied) {
 				callback(yanked);
