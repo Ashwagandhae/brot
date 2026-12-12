@@ -23,7 +23,7 @@
 
   import { EditorView } from "codemirror";
   import { typstishLivePreview } from "./editor";
-  import { updateSourcePlugin } from "./editor/previewExtension";
+  import { updateSourcePlugin } from "broetchen-typst-preview";
   import {
     copySelectionHtml as copySelectionHtmlCmd,
     copySelectionRich as copySelectionRichCmd,
@@ -114,7 +114,7 @@
     if (view == null) return;
     let plugin = view.plugin(updateSourcePlugin);
     if (plugin == null) return;
-    await plugin.api.closeEditorView();
+    await plugin.api?.closeEditorView();
     return;
   }
 

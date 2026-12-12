@@ -1,9 +1,13 @@
-import type { SourceChange } from "../../../src-tauri/bindings/SourceChange";
-import type { PreviewerResult } from "../../../src-tauri/bindings/PreviewerResult";
-import type { SelectionHtmlResult } from "../../../src-tauri/bindings/SelectionHtmlResult";
-import { msg } from "$lib/message";
+import type {
+	PreviewerResult,
+	SelectionHtmlResult,
+	SourceChange,
+	TypstPreviewer,
+} from "broetchen-typst-preview";
+import { msg } from "../message";
 
-export class PreviewerApi {
+/// previews through the brot daemon's typst compiler
+export class BrotPreviewer implements TypstPreviewer {
 	private queue: Promise<unknown> = Promise.resolve();
 
 	constructor(public editorViewId: string) {}

@@ -34,13 +34,8 @@ import { msg } from "../message";
 import { oneDarkHighlightStyle } from "@codemirror/theme-one-dark";
 import { defaultKeymap } from "@codemirror/commands";
 import { closeBrackets } from "@codemirror/autocomplete";
-import {
-	previewTheme,
-	previewTooltipField,
-	previewDecorationPlugin,
-} from "./previewRender";
-import { previewStateField, updateSourcePlugin } from "./previewExtension";
-import { diagnosticCursorTooltip, previewLinter } from "./previewLinter";
+import { typstPreview } from "broetchen-typst-preview";
+import { BrotPreviewer } from "./brotPreviewer";
 import {
 	helix,
 	helixModeInfo,
@@ -75,13 +70,7 @@ export function typstishLivePreview(options: Options): Extension {
 		listPlugin,
 		indentPlugin,
 		wrappingPlugin,
-		previewStateField,
-		updateSourcePlugin,
-		previewTheme,
-		previewDecorationPlugin,
-		previewTooltipField,
-		previewLinter,
-		diagnosticCursorTooltip,
+		typstPreview((editorViewId) => new BrotPreviewer(editorViewId)),
 	]);
 	const res = [
 		highlightSpecialChars(),

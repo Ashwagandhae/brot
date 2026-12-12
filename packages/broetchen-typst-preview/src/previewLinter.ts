@@ -7,8 +7,8 @@ import {
 import { StateField, type EditorState } from "@codemirror/state";
 import { showTooltip, type Tooltip } from "@codemirror/view";
 import { previewStateField } from "./previewExtension";
-import type { Severity } from "../../../src-tauri/bindings/Severity";
-import type { Diagnostic as TypstDiagnostic } from "../../../src-tauri/bindings/Diagnostic";
+import type { Severity } from "./types";
+import type { Diagnostic as TypstDiagnostic } from "./types";
 
 export const previewLinter = linter(
 	(view) => {

@@ -1,16 +1,28 @@
-import type { PreviewerResult } from "../../../src-tauri/bindings/PreviewerResult";
-import { StateField, StateEffect, type ChangeSet } from "@codemirror/state";
+import { Facet, StateField, StateEffect, type ChangeSet } from "@codemirror/state";
 import {
 	type EditorView,
 	ViewPlugin,
 	type ViewUpdate,
 	type PluginValue,
 } from "@codemirror/view";
-import { PreviewerApi } from "./previewApi";
-import type { SourceChange } from "../../../src-tauri/bindings/SourceChange";
-import type { Diagnostic } from "../../../src-tauri/bindings/Diagnostic";
-import type { SelectionHtmlResult } from "../../../src-tauri/bindings/SelectionHtmlResult";
+import type {
+	Diagnostic,
+	PreviewerResult,
+	SelectionHtmlResult,
+	SourceChange,
+	TypstPreviewer,
+	TypstPreviewerFactory,
+} from "./types";
 import { getPreviewAreas } from "./previewArea";
+
+/// where previews come from; without a factory the preview extension is
+/// inert
+export const typstPreviewerFactory = Facet.define<
+	TypstPreviewerFactory,
+	TypstPreviewerFactory | null
+>({
+	combine: (values) => values[0] ?? null,
+});
 
 export type PreviewerResultEffect = {
 	version: number;
@@ -122,14 +134,15 @@ export const previewStateField = StateField.define<PreviewState>({
 });
 export class UpdateSourcePlugin {
 	init: boolean;
-	api: PreviewerApi;
+	api: TypstPreviewer | null;
 	constructor(view: EditorView) {
 		this.init = false;
-		this.api = new PreviewerApi(crypto.randomUUID());
+		const factory = view.state.facet(typstPreviewerFactory);
+		this.api = factory?.(crypto.randomUUID()) ?? null;
 		this.maybeInit(view);
 	}
 	maybeInit(view: EditorView) {
-		if (this.init) {
+		if (this.init || this.api == null) {
 			return;
 		}
 		const previewAreas = getPreviewAreas(view.visibleRanges, view.state);
@@ -145,26 +158,24 @@ export class UpdateSourcePlugin {
 			this.maybeInit(update.view);
 			return;
 		}
-		if (this.init) {
-			if (update.docChanged) {
-				const edits: [{ start: number; end: number }, string][] = [];
+		if (this.init && this.api != null && update.docChanged) {
+			const edits: [{ start: number; end: number }, string][] = [];
 
-				update.changes.iterChanges((start, end, _fromB, _toB, inserted) => {
-					edits.unshift([{ start, end }, inserted.toString()]);
-				});
-				updateSource(update.view, { Edits: edits }, this.api);
-			}
+			update.changes.iterChanges((start, end, _fromB, _toB, inserted) => {
+				edits.unshift([{ start, end }, inserted.toString()]);
+			});
+			updateSource(update.view, { Edits: edits }, this.api);
 		}
 	}
 	destroy(): void {
-		this.api.closeEditorView();
+		this.api?.closeEditorView();
 	}
 }
 export const updateSourcePlugin = ViewPlugin.fromClass(UpdateSourcePlugin);
 export function updateSource(
 	view: EditorView,
 	change: SourceChange,
-	api: PreviewerApi,
+	api: TypstPreviewer,
 ) {
 	(async () => {
 		const previewState = view.state.field(previewStateField);
@@ -189,7 +200,7 @@ export async function selectionToHtml(
 	view: EditorView,
 ): Promise<SelectionHtmlResult | null> {
 	const plugin = view.plugin(updateSourcePlugin);
-	if (plugin == null) return null;
+	if (plugin == null || plugin.api == null) return null;
 	const sel = view.state.selection.main;
 	const replace = plugin.init ? undefined : view.state.doc.toString();
 	return await plugin.api.selectionHtml({ start: sel.from, end: sel.to }, replace);
