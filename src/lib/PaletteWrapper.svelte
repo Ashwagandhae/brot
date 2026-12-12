@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { Snippet } from "svelte";
+  import { onMount, type Snippet } from "svelte";
   import { platform } from "./platform";
 
   let {
@@ -13,6 +13,29 @@
   } = $props();
 
   let element: HTMLElement;
+
+  // while a palette is open, focus belongs inside it; the editor
+  // sometimes steals it back right after opening (mostly on mobile)
+  function claimFocus() {
+    if (element == null || element.contains(document.activeElement)) return;
+    const input = element.querySelector("input");
+    (input ?? element).focus();
+  }
+  function handleFocusIn(event: FocusEvent) {
+    if (element == null) return;
+    if (element.contains(event.target as Node)) return;
+    claimFocus();
+  }
+  onMount(() => {
+    // the palette's own autofocus may lose the race against the editor
+    // refocusing itself; keep checking briefly after opening
+    const timers = [50, 150, 350].map((ms) => setTimeout(claimFocus, ms));
+    document.addEventListener("focusin", handleFocusIn);
+    return () => {
+      for (const timer of timers) clearTimeout(timer);
+      document.removeEventListener("focusin", handleFocusIn);
+    };
+  });
 </script>
 
 <button

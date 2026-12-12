@@ -28,7 +28,28 @@
   registry.add(
     {
       refreshPage: async () => {
+        // the recreated note settles in stages (content, fonts,
+        // previews); hold the scroll position until it sticks
+        const main = document.querySelector("main");
+        const scrollTop = main?.scrollTop ?? 0;
         refreshKey = !refreshKey;
+        if (main == null || scrollTop === 0) return;
+        let frames = 0;
+        let cancelled = false;
+        const cancel = () => {
+          cancelled = true;
+        };
+        for (const event of ["wheel", "touchstart", "keydown"]) {
+          main.addEventListener(event, cancel, { once: true, passive: true });
+        }
+        const restore = () => {
+          if (cancelled) return;
+          if (Math.abs(main.scrollTop - scrollTop) > 1) {
+            main.scrollTop = scrollTop;
+          }
+          if (++frames < 40) requestAnimationFrame(restore);
+        };
+        requestAnimationFrame(restore);
       },
     },
     {
@@ -60,20 +81,40 @@
   $effect(() => {
     const sel = page.url.searchParams.get("sel");
     const view = editorView;
-    if (sel == null || view == null || !view.dom.isConnected) return;
+    if (sel == null || view == null) return;
     const [from, to] = sel.split(":").map(Number);
     if (!Number.isFinite(from) || !Number.isFinite(to)) return;
-    const max = view.state.doc.length;
-    view.dispatch({
-      selection: {
-        anchor: Math.min(from, max),
-        head: Math.min(to, max),
-      },
-      effects: EditorView.scrollIntoView(Math.min(from, max), {
-        y: "center",
-      }),
-    });
-    view.focus();
+    let cancelled = false;
+    const select = () => {
+      const max = view.state.doc.length;
+      const anchor = Math.min(from, max);
+      const head = Math.min(to, max);
+      view.dispatch({
+        selection: { anchor, head },
+        effects: EditorView.scrollIntoView(anchor, { y: "center" }),
+      });
+      return { anchor, head };
+    };
+    // the view may not be attached yet (mobile mounts slower), and
+    // focusing can reset the selection; retry and re-assert once
+    const apply = () => {
+      if (cancelled) return;
+      if (!view.dom.isConnected) {
+        requestAnimationFrame(apply);
+        return;
+      }
+      const { anchor, head } = select();
+      view.focus();
+      requestAnimationFrame(() => {
+        if (cancelled) return;
+        const main = view.state.selection.main;
+        if (main.anchor !== anchor || main.head !== head) select();
+      });
+    };
+    apply();
+    return () => {
+      cancelled = true;
+    };
   });
 </script>
 

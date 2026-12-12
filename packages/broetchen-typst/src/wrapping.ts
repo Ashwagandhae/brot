@@ -74,7 +74,10 @@ function getWrappingDecorations(view: EditorView) {
 			continue;
 		}
 
-		const matches = line.text.match(/^(\s*)(-|\+|(\d+)\.|\/\s+\S+:)?/);
+		// a marker only counts with the trailing space typst requires (or
+		// at line end, mid-typing), so prose like "-5" or "1979." doesn't
+		// pick up a hanging indent
+		const matches = line.text.match(/^(\s*)(?:(-|\+|(\d+)\.|\/\s+\S+:)(?=\s|$))?/);
 		if (matches == null) continue;
 
 		const [, leading, marker, digits] = matches;

@@ -106,7 +106,7 @@ pub async fn search_palette(
                 .iter()
                 .map(|&index| {
                     let hit = &hits[index];
-                    let (snippet, match_range) = hit.context(CONTEXT_AROUND);
+                    let (snippet, match_range) = searcher.context(hit, CONTEXT_AROUND);
                     let (from, to) = searcher.utf16_range(hit);
                     // the file row's goto, but selecting the match
                     let external = (file_row.payload.action.key == "goto")

@@ -91,36 +91,6 @@ pub struct Hit {
     match_end: usize,
 }
 
-impl Hit {
-    /// the match and a few words around it: the snippet text plus the
-    /// char range of the match within it (for highlighting)
-    pub fn context(&self, around: usize) -> (String, std::ops::Range<usize>) {
-        let line = &*self.line;
-        let mut start = self.match_start.saturating_sub(around);
-        while !line.is_char_boundary(start) {
-            start -= 1;
-        }
-        let mut end = (self.match_end + around).min(line.len());
-        while !line.is_char_boundary(end) {
-            end += 1;
-        }
-        // cut at word boundaries where possible
-        if start > 0 {
-            if let Some(space) = line[start..self.match_start].find(' ') {
-                start += space + 1;
-            }
-        }
-        if end < line.len() {
-            if let Some(space) = line[self.match_end..end].rfind(' ') {
-                end = self.match_end + space;
-            }
-        }
-        let snippet = line[start..end].to_owned();
-        let match_chars_start = line[start..self.match_start].chars().count();
-        let match_chars = line[self.match_start..self.match_end].chars().count();
-        (snippet, match_chars_start..match_chars_start + match_chars)
-    }
-}
 
 struct Corpus {
     /// paths as given (typically notes-relative)
@@ -157,6 +127,60 @@ impl ContentSearcher {
 
     pub fn name(&self, hit: &Hit) -> &str {
         &self.corpus.names[hit.file as usize]
+    }
+
+    /// the match and a few words around it: the snippet text plus the
+    /// char range of the match within it (for highlighting). The after
+    /// context continues onto following lines, rendering each line break
+    /// as ⏎ so short lines still show what comes next.
+    pub fn context(&self, hit: &Hit, around: usize) -> (String, std::ops::Range<usize>) {
+        let line = &*hit.line;
+        let mut start = hit.match_start.saturating_sub(around);
+        while !line.is_char_boundary(start) {
+            start -= 1;
+        }
+        // cut at a word boundary where possible
+        if start > 0 {
+            if let Some(space) = line[start..hit.match_start].find(' ') {
+                start += space + 1;
+            }
+        }
+
+        let content = &self.corpus.contents[hit.file as usize];
+        let after_start = hit.line_offset as usize + hit.match_end;
+        let after_end = (after_start + around * 4).min(content.len());
+        let after = String::from_utf8_lossy(&content[after_start..after_end]);
+
+        let mut tail = String::new();
+        let mut budget = around;
+        let mut chars = after.chars().peekable();
+        while budget > 0 {
+            let Some(c) = chars.next() else { break };
+            if c == '\n' || c == '\r' {
+                // one ⏎ per blank-ish gap, leading indentation swallowed
+                while matches!(chars.peek(), Some(' ' | '\t' | '\n' | '\r')) {
+                    chars.next();
+                }
+                if chars.peek().is_none() {
+                    break;
+                }
+                tail.push('⏎');
+            } else {
+                tail.push(c);
+            }
+            budget -= 1;
+        }
+        // don't end mid-word when the budget ran out
+        if budget == 0 {
+            if let Some(space) = tail.rfind(' ') {
+                tail.truncate(space);
+            }
+        }
+
+        let snippet = format!("{}{tail}", &line[start..hit.match_end]);
+        let match_chars_start = line[start..hit.match_start].chars().count();
+        let match_chars = line[hit.match_start..hit.match_end].chars().count();
+        (snippet, match_chars_start..match_chars_start + match_chars)
     }
 
     /// absolute utf16 range of the match, for editor selections
