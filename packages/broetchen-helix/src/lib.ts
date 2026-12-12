@@ -3757,6 +3757,10 @@ function fixInitialSelection(view: EditorView) {
 
 		view.dispatch({
 			selection: EditorSelection.create(ranges, view.state.selection.mainIndex),
+			// annotated so consumers treat the widening as an ordinary
+			// selection move: un-annotated selection transactions make
+			// @codemirror/autocomplete cancel still-pending queries
+			userEvent: "select",
 		});
 	});
 }

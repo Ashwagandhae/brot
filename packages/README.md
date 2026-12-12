@@ -120,6 +120,15 @@ Order your own `Prec.highest` keymap BEFORE `autocompletion()`, and on
 Escape close pending-but-inactive completions while returning `false`
 so helix still receives the mode transition.
 
+Helix's block cursor is a real 1-character selection, which touches
+completion in one more way: at line end the block spans the trailing
+NEWLINE, and completion `apply` implementations that replace up to the
+selection's end will merge the next line up. If you use such an apply
+(including some defaults), clamp the replacement's end to the line of
+`from`. The library's own async selection widening is annotated with
+`userEvent: "select"`, so it maps pending completion queries instead of
+cancelling them.
+
 ### Theming
 
 Everything keys off CSS custom properties on an ancestor element:
