@@ -362,10 +362,11 @@ export const historyField = StateField.define<History>({
 						break;
 					}
 					case "add": {
-						if (process.env.NODE_ENV === "development") {
-							if (value.pending && effectValue.temp) {
-								throw new Error("Unexpected temp");
-							}
+						if (value.pending && effectValue.temp) {
+							// an insert session is already tracked; keep its
+							// checkpoint (the earlier state is the right restore
+							// point) instead of corrupting the stack
+							break;
 						}
 
 						const checkpoints =
@@ -390,13 +391,13 @@ export const historyField = StateField.define<History>({
 						break;
 					}
 					case "commit": {
-						if (process.env.NODE_ENV === "development") {
-							if (!value.pending) {
-								throw new Error("unexpected commit");
-							}
+						if (!value.pending) {
+							// the insert session's checkpoint was consumed (e.g.
+							// undo while inserting); nothing to commit
+							break;
 						}
 
-						if (effectValue.state.doc.eq(value.pending!.doc)) {
+						if (effectValue.state.doc.eq(value.pending.doc)) {
 							value = {
 								...value,
 								pending: null,
