@@ -4,38 +4,43 @@ import { history } from "@codemirror/commands";
 import { highlightSpecialChars, drawSelection, keymap } from "@codemirror/view";
 import { Prec, EditorState, type Extension } from "@codemirror/state";
 import { EditorView } from "codemirror";
-import { dynamicHeadingSizes, dynamicHeadingTheme } from "./heading";
-import { indentPlugin, listPlugin, listTheme } from "./list";
-import { wrappingPlugin } from "./wrapping";
+import {
+	typst,
+	theme,
+	tagHighlight,
+	inlineMarkupPlugin,
+	inlineMarkupTheme,
+	clickableLinkHandler,
+	listPlugin,
+	listTheme,
+	indentPlugin,
+	dynamicHeadingSizes,
+	dynamicHeadingTheme,
+	syntaxNodeFoldService,
+	wrappingPlugin,
+	openLink,
+	copySelectionHtml,
+	copySelectionRich,
+	copySelectionMarkdown,
+	pasteRich,
+	pasteHtml,
+	pasteMarkdown,
+	typstClipboard,
+} from "broetchen-typst";
 import { helixSelectionLayers } from "broetchen-helix";
 import { readText } from "@tauri-apps/plugin-clipboard-manager";
 import { isTauri } from "../platform";
-import { openLink } from "./inlineMarkup";
-import { tagHighlight } from "./tagHighlight";
-import { typst } from "./typstLang";
+import { msg } from "../message";
 import { oneDarkHighlightStyle } from "@codemirror/theme-one-dark";
 import { defaultKeymap } from "@codemirror/commands";
+import { closeBrackets } from "@codemirror/autocomplete";
 import {
 	previewTheme,
 	previewTooltipField,
 	previewDecorationPlugin,
 } from "./previewRender";
 import { previewStateField, updateSourcePlugin } from "./previewExtension";
-import {
-	clickableLinkHandler,
-	inlineMarkupPlugin,
-	inlineMarkupTheme,
-} from "./inlineMarkup";
-import { closeBrackets } from "@codemirror/autocomplete";
-import { theme } from "./theme";
 import { diagnosticCursorTooltip, previewLinter } from "./previewLinter";
-import {
-	copySelectionHtml,
-	copySelectionMarkdown,
-	copySelectionRich,
-} from "./copySelection";
-import { pasteHtml, pasteMarkdown, pasteRich } from "./pasteSelection";
-import { syntaxNodeFoldService } from "./fold";
 import {
 	helix,
 	helixModeInfo,
@@ -81,6 +86,32 @@ export function typstishLivePreview(options: Options): Extension {
 	const res = [
 		highlightSpecialChars(),
 		history(),
+		// in the tauri webview, navigator.clipboard reads make webkit show
+		// its little DOM paste-permission button; go through the backend
+		typstClipboard.of({
+			async readText() {
+				try {
+					const text = isTauri()
+						? await readText()
+						: await navigator.clipboard?.readText();
+					return text ?? "";
+				} catch {
+					return "";
+				}
+			},
+			async readHtml() {
+				if (isTauri()) {
+					return (await msg("getClipboardHtml")) ?? null;
+				}
+				const items = (await navigator.clipboard?.read?.()) ?? [];
+				for (const item of items) {
+					if (item.types.includes("text/html")) {
+						return await (await item.getType("text/html")).text();
+					}
+				}
+				return null;
+			},
+		}),
 		helixSelectionLayers,
 		drawSelection(),
 		typst(),

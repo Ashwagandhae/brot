@@ -1,4 +1,5 @@
-// shared pandoc-wasm loading and the brot-specific conversions
+/// <reference path="./pandoc-wasm.d.ts" />
+// shared pandoc-wasm loading and the typst conversions
 
 type PandocConvert = (
 	options: Record<string, unknown>,

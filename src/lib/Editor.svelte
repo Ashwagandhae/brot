@@ -28,12 +28,12 @@
     copySelectionHtml as copySelectionHtmlCmd,
     copySelectionRich as copySelectionRichCmd,
     copySelectionMarkdown as copySelectionMarkdownCmd,
-  } from "./editor/copySelection";
+  } from "broetchen-typst";
   import {
     pasteRich as pasteRichCmd,
     pasteHtml as pasteHtmlCmd,
     pasteMarkdown as pasteMarkdownCmd,
-  } from "./editor/pasteSelection";
+  } from "broetchen-typst";
   import { Compartment, Transaction } from "@codemirror/state";
   import {
     goToNextChunk,

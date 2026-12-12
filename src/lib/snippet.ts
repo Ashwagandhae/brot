@@ -6,7 +6,7 @@ import type { SnippetInfo } from "../../src-tauri/bindings/SnippetInfo";
 import type { SnippetTitle } from "../../src-tauri/bindings/SnippetTitle";
 import type { ArgType } from "./actions";
 import { parsers, type ArgTypesMap } from "./arg";
-import { htmlToPlainText } from "./editor/copySelection";
+import { htmlToPlainText } from "broetchen-typst";
 import { msg } from "./message";
 import { isTauri } from "./platform";
 import type { PromptArg } from "./promptArg";

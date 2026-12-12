@@ -7,7 +7,7 @@ import {
 	getFuncCallName,
 	isCursorInside,
 	isEquationBlockEquation,
-} from "./typstTree";
+} from "broetchen-typst";
 import { syntaxTree } from "@codemirror/language";
 import type { SyntaxNodeRef } from "@lezer/common";
 

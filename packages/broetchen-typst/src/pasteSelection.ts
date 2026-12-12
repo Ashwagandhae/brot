@@ -1,8 +1,6 @@
-import { readText } from "@tauri-apps/plugin-clipboard-manager";
 import { paste, type ViewLike } from "broetchen-helix";
 import { htmlToTypst, markdownToTypst } from "./pandoc";
-import { isTauri } from "../platform";
-import { msg } from "$lib/message";
+import { typstClipboard } from "./selectionHtml";
 
 /**
  * The paste commands dispatch through the helix checkpoint proxy when
@@ -15,33 +13,12 @@ function insertAsPaste(view: PasteTarget, text: string) {
 	paste(view, [text.trimEnd()], false, 1);
 }
 
-// in the tauri webview, navigator.clipboard reads make webkit show its
-// little DOM paste-permission button; go through the backend instead
-async function readClipboardText(): Promise<string> {
-	try {
-		const text = isTauri()
-			? await readText()
-			: await navigator.clipboard?.readText();
-		return text ?? "";
-	} catch {
-		// an empty or unreadable clipboard rejects; treat it as empty
-		return "";
-	}
+function readClipboardText(view: PasteTarget): Promise<string> {
+	return view.state.facet(typstClipboard).readText();
 }
 
-async function readClipboardHtml(): Promise<string | null> {
-	if (isTauri()) {
-		// the clipboard plugin has no html read, so the backend reads the
-		// pasteboard's html flavor itself
-		return (await msg("getClipboardHtml")) ?? null;
-	}
-	const items = (await navigator.clipboard?.read?.()) ?? [];
-	for (const item of items) {
-		if (item.types.includes("text/html")) {
-			return await (await item.getType("text/html")).text();
-		}
-	}
-	return null;
+function readClipboardHtml(view: PasteTarget): Promise<string | null> {
+	return view.state.facet(typstClipboard).readHtml();
 }
 
 /**
@@ -50,12 +27,12 @@ async function readClipboardHtml(): Promise<string | null> {
  */
 export function pasteRich(view: PasteTarget): void {
 	(async () => {
-		const html = await readClipboardHtml();
+		const html = await readClipboardHtml(view);
 		if (html != null && html !== "") {
 			insertAsPaste(view, await htmlToTypst(html));
 			return;
 		}
-		const text = await readClipboardText();
+		const text = await readClipboardText(view);
 		if (text !== "") {
 			insertAsPaste(view, text);
 		}
@@ -69,7 +46,7 @@ export function pasteRich(view: PasteTarget): void {
  */
 export function pasteHtml(view: PasteTarget): void {
 	(async () => {
-		const html = await readClipboardText();
+		const html = await readClipboardText(view);
 		if (html === "") return;
 		insertAsPaste(view, await htmlToTypst(html));
 	})().catch((e) => {
@@ -82,7 +59,7 @@ export function pasteHtml(view: PasteTarget): void {
  */
 export function pasteMarkdown(view: PasteTarget): void {
 	(async () => {
-		const markdown = await readClipboardText();
+		const markdown = await readClipboardText(view);
 		if (markdown === "") return;
 		insertAsPaste(view, await markdownToTypst(markdown));
 	})().catch((e) => {

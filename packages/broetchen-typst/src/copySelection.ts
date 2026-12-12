@@ -1,26 +1,29 @@
 import type { EditorView } from "@codemirror/view";
-import { selectionToHtml } from "./previewExtension";
+import { selectionHtmlRenderer } from "./selectionHtml";
 import { htmlToMarkdown } from "./pandoc";
+
+async function renderSelection(view: EditorView): Promise<string> {
+	const renderer = view.state.facet(selectionHtmlRenderer);
+	if (renderer == null) {
+		throw new Error("no selection html renderer configured");
+	}
+	const html = await renderer(view);
+	if (html == null) {
+		throw new Error("could not render selection to html");
+	}
+	return html;
+}
 
 export function copySelectionHtml(view: EditorView): void {
 	(async () => {
-		const res = await selectionToHtml(view);
-		if (res == null || res.type !== "Ok") {
-			console.error("copySelectionHtml failed", res);
-			return;
-		}
-		await navigator.clipboard.writeText(res.value);
-	})();
+		await navigator.clipboard.writeText(await renderSelection(view));
+	})().catch((e) => {
+		console.error("copySelectionHtml failed", e);
+	});
 }
 
 export function copySelectionRich(view: EditorView): void {
-	const html = (async () => {
-		const res = await selectionToHtml(view);
-		if (res == null || res.type !== "Ok") {
-			throw new Error("could not render selection to html");
-		}
-		return res.value;
-	})();
+	const html = renderSelection(view);
 	const item = new ClipboardItem({
 		"text/html": html.then((h) => new Blob([h], { type: "text/html" })),
 		"text/plain": html.then(
@@ -33,13 +36,8 @@ export function copySelectionRich(view: EditorView): void {
 }
 
 export function copySelectionMarkdown(view: EditorView): void {
-	const markdown = (async () => {
-		const res = await selectionToHtml(view);
-		if (res == null || res.type !== "Ok") {
-			throw new Error("could not render selection to html");
-		}
-		return await htmlToMarkdown(res.value);
-	})();
+	const markdown = (async () =>
+		await htmlToMarkdown(await renderSelection(view)))();
 	const item = new ClipboardItem({
 		"text/plain": markdown.then((m) => new Blob([m], { type: "text/plain" })),
 	});
