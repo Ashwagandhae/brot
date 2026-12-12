@@ -79,6 +79,15 @@ resolve: {
 }
 ```
 
+### Combining helix with @codemirror/autocomplete
+
+`autocompletion()` mounts its keymap at `Prec.highest` and consumes
+Escape even while a completion query is only PENDING (nothing visible
+yet) — right after typing, that strands insert mode for one keypress.
+Order your own `Prec.highest` keymap BEFORE `autocompletion()`, and on
+Escape close pending-but-inactive completions while returning `false`
+so helix still receives the mode transition.
+
 ### Theming
 
 Everything keys off CSS custom properties on an ancestor element:
