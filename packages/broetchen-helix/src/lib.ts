@@ -3113,6 +3113,10 @@ export interface Options {
 	readClipboardText?: () => Promise<string>;
 	/// per-mode key overrides, merged over the built-ins (null unbinds)
 	bindings?: HelixBindings;
+	/// while true, the async block-cursor widening is held off (retried
+	/// every 50ms); lets hosts protect e.g. pending completion queries,
+	/// which die on any non-typing selection change
+	deferSelectionWidening?: (state: EditorState) => boolean;
 	/// the built-in mode-distinguishing cursor/selection colors; an
 	/// object overrides individual colors, false omits them entirely
 	modeColors?: HelixModeColors | false;
@@ -3476,7 +3480,7 @@ export function helix(options: Options = {}): Extension {
 				view.state.field(modeField).type === ModeType.Select,
 			);
 
-			fixInitialSelection(view);
+			fixInitialSelection(view, options);
 
 			return {
 				update(update) {
@@ -3729,7 +3733,7 @@ function resetScroll(view: EditorView, effect: StateEffect<any>) {
 	);
 }
 
-function fixInitialSelection(view: EditorView) {
+function fixInitialSelection(view: EditorView, options: Options) {
 	if (view.state.doc.length === 0) {
 		return;
 	}
@@ -3740,7 +3744,15 @@ function fixInitialSelection(view: EditorView) {
 		return;
 	}
 
-	setTimeout(() => {
+	const widen = () => {
+		// a host can hold the widening off while a selection-set
+		// transaction would disturb it (e.g. a pending completion query,
+		// which @codemirror/autocomplete cancels on any non-typing
+		// selection change)
+		if (options.deferSelectionWidening?.(view.state)) {
+			setTimeout(widen, 50);
+			return;
+		}
 		const empty = view.state.selection.ranges.some((range) => range.empty);
 
 		if (!empty) {
@@ -3759,10 +3771,11 @@ function fixInitialSelection(view: EditorView) {
 			selection: EditorSelection.create(ranges, view.state.selection.mainIndex),
 			// annotated so consumers treat the widening as an ordinary
 			// selection move: un-annotated selection transactions make
-			// @codemirror/autocomplete cancel still-pending queries
+			// @codemirror/autocomplete drop ACTIVE results it could map
 			userEvent: "select",
 		});
-	});
+	};
+	setTimeout(widen);
 }
 
 function escapeRegex(text: string) {

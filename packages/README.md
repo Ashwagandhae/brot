@@ -125,9 +125,27 @@ completion in one more way: at line end the block spans the trailing
 NEWLINE, and completion `apply` implementations that replace up to the
 selection's end will merge the next line up. If you use such an apply
 (including some defaults), clamp the replacement's end to the line of
-`from`. The library's own async selection widening is annotated with
-`userEvent: "select"`, so it maps pending completion queries instead of
-cancelling them.
+`from`.
+
+The library's async selection widening is annotated with
+`userEvent: "select"`, which lets completion map ACTIVE results across
+it — but a still-PENDING query (the ~50ms activation window after a
+keystroke) is cancelled by ANY non-typing selection change regardless
+of annotation. Two remedies, use either or both:
+
+- `helix({ deferSelectionWidening: (state) => completionStatus(state) != null })`
+  holds the widening off (retried every 50ms) while a completion is
+  pending or active;
+- a restart shim: an update listener that calls `startCompletion` when
+  it sees `selectionSet && !docChanged` kill a pending query within
+  ~300ms of an `input.type`.
+
+### Panels
+
+The `:` command prompt, `/` search, and `s` select-regex all read their
+input through broetchen-helix's command panel. Hiding `.cm-panels`
+wholesale makes those keys type into an invisible input; a host that
+wants its own statusline should hide only `.cm-hx-status-panel`.
 
 ### Theming
 
