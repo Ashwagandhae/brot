@@ -19,6 +19,7 @@
 		"@lezer/highlight": "^1",
 		"@lezer/javascript": "^1",
 		"@lezer/python": "^1",
+		"broetchen-helix": "*",
 		"codemirror": "^6",
 		"codemirror-lang-typst": "^0.6.0",
 		"lezer-toml": "^1",

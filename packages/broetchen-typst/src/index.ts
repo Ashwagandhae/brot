@@ -42,3 +42,4 @@ export {
 	type TypstClipboard,
 } from "./selectionHtml";
 export { htmlToTypst, markdownToTypst, htmlToMarkdown } from "./pandoc";
+export { insertNewlineContinueTypstList } from "./continueList";

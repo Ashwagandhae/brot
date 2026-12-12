@@ -34,6 +34,8 @@ import { msg } from "../message";
 import { oneDarkHighlightStyle } from "@codemirror/theme-one-dark";
 import { defaultKeymap } from "@codemirror/commands";
 import { closeBrackets } from "@codemirror/autocomplete";
+import { insertNewlineContinueTypstList } from "broetchen-typst";
+export { insertNewlineContinueTypstList };
 import { typstPreview } from "broetchen-typst-preview";
 import { BrotPreviewer } from "./brotPreviewer";
 import {
@@ -158,48 +160,3 @@ export function typstishLivePreview(options: Options): Extension {
 	res.push(livePreview);
 	return res;
 }
-
-export const insertNewlineContinueTypstList: StateCommand = ({
-	state,
-	dispatch,
-}) => {
-	if (state.readOnly) return false;
-
-	const mode = helixModeInfo(state);
-	if (mode != null && mode.major !== "insert") return true;
-
-	const changes = state.changeByRange((range) => {
-		const line = state.doc.lineAt(range.head);
-
-		const match = line.text.match(/^(\s*)([-+]\s)?/);
-		const indent = match ? match[1] : "";
-		const marker = match && match[2] ? match[2] : "";
-
-		if (marker && line.text.trim() === marker.trim()) {
-			return {
-				changes: {
-					from: line.from + indent.length,
-					to: line.to,
-					insert: "",
-				},
-
-				range: EditorSelection.cursor(line.from + indent.length),
-			};
-		}
-
-		const prefix = indent + marker;
-
-		return {
-			changes: { from: range.from, to: range.to, insert: "\n" + prefix },
-			range: EditorSelection.cursor(range.from + 1 + prefix.length),
-		};
-	});
-
-	if (dispatch) {
-		dispatch(
-			state.update(changes, { scrollIntoView: true, userEvent: "input" }),
-		);
-	}
-
-	return true;
-};
