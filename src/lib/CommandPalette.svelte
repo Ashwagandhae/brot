@@ -11,7 +11,7 @@
   }: {
     provider: CommandProvider<T>;
     onfinish?: (command: T | null) => void;
-    focusSearch: null | (() => void);
+    focusSearch?: null | (() => void);
   } = $props();
 
   let search: string = $state("");

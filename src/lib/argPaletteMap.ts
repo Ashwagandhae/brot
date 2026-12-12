@@ -7,9 +7,11 @@ import {
   parseLangFromString,
   parseLatexRenderFromString,
   parseNumberFromString,
+  parseTitleFromString,
   parseUrlFromString,
   type LatexRender,
 } from "./parse";
+import SnippetPicker from "./SnippetPicker.svelte";
 import TextChecker from "./TextChecker.svelte";
 import UnsupportedArg from "./UnsupportedArg.svelte";
 
@@ -53,6 +55,8 @@ export const argPaletteMap: ArgPaletteMap = {
   selection: withProps(UnsupportedArg<"selection">, { argType: "selection" }),
   notePath: withProps(UnsupportedArg<"notePath">, { argType: "notePath" }),
   lang: withProps(TextChecker<string>, { toVal: parseLangFromString }),
+  string: withProps(TextChecker<string>, { toVal: parseTitleFromString }),
+  snippetPath: withProps(SnippetPicker, {}),
   latex: withProps(TextChecker<LatexRender>, {
     toVal: parseLatexRenderFromString,
     outputDisplay: withProps(LatexOutputDisplay, {}),

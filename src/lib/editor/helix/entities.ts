@@ -21,6 +21,7 @@ export const enum MinorMode {
 	View,
 	Copy,
 	Paste,
+	PasteBefore,
 	History,
 }
 

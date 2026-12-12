@@ -3,12 +3,62 @@
 
   let {
     onclick,
+    onlongpress,
     icon,
     selected,
-  }: { onclick?: () => void; icon: string; selected?: boolean } = $props();
+  }: {
+    onclick?: () => void;
+    /// replaces the click when the pointer is held
+    onlongpress?: () => void;
+    icon: string;
+    selected?: boolean;
+  } = $props();
+
+  const LONG_PRESS_MS = 500;
+
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  let longPressed = false;
+
+  function pointerdown() {
+    if (onlongpress == null) return;
+    longPressed = false;
+    timer = setTimeout(() => {
+      longPressed = true;
+      onlongpress?.();
+    }, LONG_PRESS_MS);
+  }
+
+  function cancelTimer() {
+    if (timer != null) {
+      clearTimeout(timer);
+      timer = null;
+    }
+  }
+
+  function handleClick() {
+    cancelTimer();
+    if (longPressed) {
+      longPressed = false;
+      return;
+    }
+    onclick?.();
+  }
+
+  function handleContextMenu(event: Event) {
+    // long-press on mobile also fires contextmenu; the timer already
+    // handled it
+    if (onlongpress != null) event.preventDefault();
+  }
 </script>
 
-<button {onclick} class:selected>
+<button
+  onclick={handleClick}
+  onpointerdown={pointerdown}
+  onpointerleave={cancelTimer}
+  onpointercancel={cancelTimer}
+  oncontextmenu={handleContextMenu}
+  class:selected
+>
   <div class="icon">
     <Icon name={icon}></Icon>
   </div>

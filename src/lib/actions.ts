@@ -52,7 +52,10 @@ export const actions = {
 	undo: [],
 	redo: [],
 	saveAndCommit: [],
-	insertLocationMetadata: [],
+	insertSnippet: ["boolean", "snippetPath"],
+	// like goto's first arg: true opens a new window; snippet picking
+	// happens on the /new page itself
+	newFromSnippet: ["boolean"],
 } as const;
 
 export type ActionRegistry = BuildActions & {

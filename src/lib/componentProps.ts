@@ -1,45 +1,27 @@
-import type { Component, ComponentProps, SvelteComponent } from "svelte";
+import type { Component } from "svelte";
 
 const withPropsBrand: unique symbol = Symbol("withPropsBrand");
 
-export type WithProps<
-  Props extends Record<string, any>,
-  OmitKeys extends keyof Props
-> = {
-  Component: Component<Props>;
-  props: Omit<Props, OmitKeys>;
-  [withPropsBrand]: void;
+/// a component with some props pre-bound: render it with the stored
+/// `props` spread plus the props in `Needs`
+export type WithProps<Needs extends Record<string, unknown>> = {
+	Component: Component<Needs>;
+	props: object;
+	[withPropsBrand]: void;
 };
 
 export function withProps<
-  Props extends Record<string, any>,
-  OmitKeys extends string,
-  T extends abstract new (...args: any) => SvelteComponent<Props>
+	Props extends Record<string, unknown>,
+	Given extends Partial<Props>,
 >(
-  component: T,
-  props: Omit<ComponentProps<InstanceType<T>>, OmitKeys>
-): WithProps<Props, OmitKeys>; // generics use classes still for some reason
-
-export function withProps<
-  Props extends Record<string, any>,
-  OmitKeys extends keyof Props,
-  T extends Component<Props>
->(
-  Component: T,
-  props: Omit<ComponentProps<T>, OmitKeys>
-): WithProps<Props, OmitKeys>;
-
-export function withProps<
-  Props extends Record<string, any>,
-  OmitKeys extends keyof Props,
-  T extends Component<Props>
->(
-  Component: T,
-  props: Omit<ComponentProps<T>, OmitKeys>
-): WithProps<Props, OmitKeys> {
-  return {
-    Component,
-    props,
-    [withPropsBrand]: undefined,
-  };
+	component: Component<Props>,
+	props: Given,
+): WithProps<Omit<Props, keyof Given>> {
+	return {
+		// sound because the stored props supply exactly what Omit removed:
+		// an existential pairing the type system can't express directly
+		Component: component as unknown as Component<Omit<Props, keyof Given>>,
+		props,
+		[withPropsBrand]: undefined,
+	};
 }

@@ -103,8 +103,10 @@
   }
 
   onMount(() => {
-    if (autofocus) {
-      element?.focus();
+    if (autofocus && element != null) {
+      element.focus();
+      // a prefilled value starts with the cursor at its end
+      element.selectionStart = element.selectionEnd = value.length;
     }
 
     updateCaretPosition();

@@ -6,12 +6,14 @@ use ts_rs::TS;
 
 use brot_location::NamedLocation;
 use brot_typst::extract_first_metadata;
+use brot_typst::snippet::extract_snippet_meta;
 
 use crate::{
     message::{
         action::Actions,
         file_manager::LazyFile,
         tag::{TitleWord, parse_title_words},
+        title::path_to_title,
     },
 };
 
@@ -29,6 +31,7 @@ pub struct FileDerived {
     actions_config: SingleFileConfig<Actions>,
     tag_configs: TagConfigs,
     locations: Locations,
+    snippets: Snippets,
     paths: HashSet<String>,
 }
 
@@ -39,6 +42,7 @@ impl FileDerived {
             actions_config: SingleFileConfig::new("action"),
             tag_configs: TagConfigs::new(),
             locations: Locations::new(),
+            snippets: Snippets::new(),
             paths: HashSet::new(),
         }
     }
@@ -54,6 +58,9 @@ impl FileDerived {
     pub fn locations(&self) -> &HashMap<String, NamedLocation> {
         &self.locations.0
     }
+    pub fn snippets(&self) -> &HashMap<String, SnippetNote> {
+        &self.snippets.0
+    }
     pub fn paths(&self) -> &HashSet<String> {
         &self.paths
     }
@@ -68,6 +75,7 @@ impl FileUpdateWatcher for FileDerived {
         let actions_action = self.actions_config.add_file_action(path, contents).await?;
         let tag_action = self.tag_configs.add_file_action(path, contents).await?;
         let location_action = self.locations.add_file_action(path, contents).await?;
+        let snippet_action = self.snippets.add_file_action(path, contents).await?;
         let path = path.to_owned();
         Ok(Some(move |sel: &mut FileDerived| {
             sel.paths.insert(path);
@@ -83,6 +91,9 @@ impl FileUpdateWatcher for FileDerived {
             if let Some(location_action) = location_action {
                 location_action(&mut sel.locations)
             }
+            if let Some(snippet_action) = snippet_action {
+                snippet_action(&mut sel.snippets)
+            }
         }))
     }
     fn remove_file_action(&self, path: &str) -> Option<impl FnOnce(&mut Self) + 'static> {
@@ -90,6 +101,7 @@ impl FileUpdateWatcher for FileDerived {
         let actions_action = self.actions_config.remove_file_action(path);
         let tag_action = self.tag_configs.remove_file_action(path);
         let location_action = self.locations.remove_file_action(path);
+        let snippet_action = self.snippets.remove_file_action(path);
         let path = path.to_owned();
         Some(move |sel: &mut FileDerived| {
             sel.paths.remove(&path);
@@ -104,6 +116,9 @@ impl FileUpdateWatcher for FileDerived {
             }
             if let Some(location_action) = location_action {
                 location_action(&mut sel.locations)
+            }
+            if let Some(snippet_action) = snippet_action {
+                snippet_action(&mut sel.snippets)
             }
         })
     }
@@ -224,6 +239,88 @@ impl FileUpdateWatcher for Locations {
         parse_location_title(path)?;
         let path = path.to_owned();
         Some(move |sel: &mut Locations| {
+            sel.0.remove(&path);
+        })
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct SnippetNote {
+    pub title: String,
+    pub keyword: Option<String>,
+    pub arg_names: Vec<String>,
+}
+
+#[derive(Debug, Clone)]
+pub struct Snippets(HashMap<String, SnippetNote>);
+
+impl Snippets {
+    fn new() -> Self {
+        Self(HashMap::new())
+    }
+}
+
+/// the display title of a note carrying a -snippet tag anywhere: the
+/// full title with only the redundant snippet tag removed
+fn parse_snippet_title(path: &str) -> Option<String> {
+    let title = path_to_title(path);
+    // parse_title_words splits the same way, so the words line up
+    let words = parse_title_words(path);
+    let mut tagged = false;
+    let kept: Vec<&str> = title
+        .split_whitespace()
+        .zip(&words)
+        .filter_map(|(raw, word)| {
+            let is_snippet_tag = matches!(
+                word,
+                TitleWord::Tag(parts) if parts.first().is_some_and(|p| p == "snippet")
+            );
+            if is_snippet_tag {
+                tagged = true;
+                None
+            } else {
+                Some(raw)
+            }
+        })
+        .collect();
+    if !tagged {
+        return None;
+    }
+    let kept = kept.join(" ");
+    Some(if kept.is_empty() { title } else { kept })
+}
+
+impl FileUpdateWatcher for Snippets {
+    async fn add_file_action(
+        &self,
+        path: &str,
+        contents: &LazyFile,
+    ) -> Result<Option<impl FnOnce(&mut Self) + 'static>> {
+        let Some(title) = parse_snippet_title(path) else {
+            return Ok(None);
+        };
+        let Some(contents) = contents.get().await? else {
+            return Ok(None);
+        };
+        let Some(meta) = extract_snippet_meta(contents) else {
+            return Ok(None);
+        };
+        let path = path.to_owned();
+        Ok(Some(move |sel: &mut Snippets| {
+            sel.0.insert(
+                path,
+                SnippetNote {
+                    title,
+                    keyword: meta.keyword,
+                    arg_names: meta.arg_names,
+                },
+            );
+        }))
+    }
+    fn remove_file_action(&self, path: &str) -> Option<impl FnOnce(&mut Self) + 'static> {
+        parse_snippet_title(path)?;
+        let path = path.to_owned();
+        Some(move |sel: &mut Snippets| {
             sel.0.remove(&path);
         })
     }

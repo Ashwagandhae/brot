@@ -45,7 +45,7 @@ export type PaletteType =
     }
   | {
       type: "component";
-      withProps: WithProps<{ onfinish: () => void }, "onfinish">;
+      withProps: WithProps<{ onfinish: () => void }>;
     };
 
 export function addArg<T extends keyof ArgTypesMap, K extends ActionsKey>(
@@ -121,7 +121,7 @@ class PaletteCommandProvider implements CommandProvider<PartialAction> {
 
 export function paletteForArg<T extends ArgType>(
   argType: T
-): WithProps<{ onfinish: (arg: ArgTypesMap[T] | null) => void }, "onfinish"> {
+): WithProps<{ onfinish: (arg: ArgTypesMap[T] | null) => void }> {
   return argPaletteMap[argType];
 }
 

@@ -9,8 +9,15 @@
     unfoldAll,
   } from "@codemirror/language";
   import { errorMessage } from "./error";
-  import { msg } from "./message";
   import { getPlatformName, isTauri, type Platform } from "./platform";
+  import { getComponentPaletteContext } from "./componentPalette";
+  import { makeArgPrompt } from "./promptArg";
+  import {
+    findSnippet,
+    makeKeywordExpander,
+    runSnippetInEditor,
+    type SnippetView,
+  } from "./snippet";
 
   import { type ActionRegistryManager } from "./actions";
 
@@ -90,6 +97,12 @@
   let view: EditorView | null = null;
   let element: HTMLElement;
   let modeInfo: HelixModeInfo | null = $state(null);
+
+  const getOpenComponentPalette = getComponentPaletteContext();
+  const promptArg = makeArgPrompt((withProps) =>
+    getOpenComponentPalette()(withProps),
+  );
+  const expandKeyword = makeKeywordExpander(promptArg);
 
   function setMajorMode(major: HelixMajorMode) {
     if (view == null) return;
@@ -199,21 +212,36 @@
         if (view == null) return;
         helixRedo(view);
       },
-      async insertLocationMetadata() {
+      insertSnippet(before, snippetPath) {
         if (view == null) return;
-        const position = await msg("getLocation");
-        if (position == null) {
-          errorMessage.set("location unavailable");
-          return;
-        }
-        const alt = position.alt == null ? "" : `, alt: ${position.alt}`;
-        view.dispatch(
-          view.state.replaceSelection(
-            `#metadata((lat: ${position.lat}, lon: ${position.lon}${alt}))`,
-          ),
-        );
+        insertSnippetAt(view, before, snippetPath);
       },
     });
+  }
+
+  /// without a path, opens the snippet picker first
+  async function insertSnippetAt(
+    targetView: SnippetView,
+    before: boolean,
+    snippetPath?: string,
+  ) {
+    try {
+      const path = snippetPath ?? (await promptArg("snippetPath"));
+      if (path == null) return;
+      const info = await findSnippet(path);
+      const { ranges } = targetView.state.selection;
+      const targets = ranges.map((range) =>
+        before
+          ? { from: range.from, to: range.from }
+          : { from: range.to, to: range.to },
+      );
+      const contexts = ranges.map((range) => ({
+        selectionText: targetView.state.doc.sliceString(range.from, range.to),
+      }));
+      await runSnippetInEditor(targetView, info, targets, contexts, promptArg);
+    } catch (e) {
+      errorMessage.set(e instanceof Error ? e.message : "snippet failed");
+    }
   }
   function createView(platformName: Platform): EditorView {
     const android = platformName == "android";
@@ -234,6 +262,8 @@
           helix: true,
           imeKeys: android,
           history: handleHistoryAction,
+          insertSnippet: (viewLike, before) =>
+            insertSnippetAt(viewLike, before),
           linkHandler: (url) => {
             if (isTauri()) {
               openUrl(url);
@@ -268,6 +298,11 @@
           }
           if (update.docChanged) {
             onupdate?.();
+            if (
+              update.transactions.some((tr) => tr.isUserEvent("input.type"))
+            ) {
+              expandKeyword(update.view);
+            }
           }
           if (update.focusChanged && update.view.hasFocus) {
             onfocus?.();

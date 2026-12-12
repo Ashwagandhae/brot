@@ -5,8 +5,5 @@ export type CheckerProps<StoreType, InputType> = {
   onfinish: (out: StoreType | null) => void;
   toVal: (input: InputType) => ParseResult<StoreType>;
   init?: InputType;
-  outputDisplay?: WithProps<
-    { val: StoreType; message?: string },
-    "val" | "message"
-  >;
+  outputDisplay?: WithProps<{ val: StoreType; message?: string }>;
 };

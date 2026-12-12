@@ -41,6 +41,8 @@
             key: "goto",
             parsedArgs: [false, "new", { from: 0, to: 1 }],
           })}
+        onlongpress={() =>
+          runAction({ key: "newFromSnippet", parsedArgs: [false] })}
       ></ActionButton>
       <ActionButton
         icon="hamburger"

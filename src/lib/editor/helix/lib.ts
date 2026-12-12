@@ -494,6 +494,7 @@ const helixCommandBindings: (options: Options) => {
 	view: Record<string, CommandDef<NonInsertMode>>;
 	copy: Record<string, CommandDef<NonInsertMode>>;
 	paste: Record<string, CommandDef<NonInsertMode>>;
+	pasteBefore: Record<string, CommandDef<NonInsertMode>>;
 	history: Record<string, CommandDef<NonInsertMode>>;
 	leftBracket: Record<string, CommandDef<NonInsertMode>>;
 	rightBracket: Record<string, CommandDef<NonInsertMode>>;
@@ -1058,7 +1059,11 @@ const helixCommandBindings: (options: Options) => {
 				effects: overwriteMode(mode, { minor: MinorMode.Paste }),
 			});
 		},
-		["Meta-Shift-p"]: "P",
+		["Meta-Shift-p"](view, mode) {
+			view.dispatch({
+				effects: overwriteMode(mode, { minor: MinorMode.PasteBefore }),
+			});
+		},
 		["H"](view, mode) {
 			view.dispatch({
 				effects: overwriteMode(mode, { minor: MinorMode.History }),
@@ -1926,6 +1931,28 @@ const helixCommandBindings: (options: Options) => {
 				options.pasteSelection?.markdown?.(view);
 			},
 		},
+		["s"]: {
+			checkpoint: true,
+			command(view, mode) {
+				view.dispatch({
+					effects:
+						mode.type === ModeType.Normal ? MODE_EFF.NORMAL : MODE_EFF.SELECT,
+				});
+				options.insertSnippet?.(view, false);
+			},
+		},
+	},
+	pasteBefore: {
+		["s"]: {
+			checkpoint: true,
+			command(view, mode) {
+				view.dispatch({
+					effects:
+						mode.type === ModeType.Normal ? MODE_EFF.NORMAL : MODE_EFF.SELECT,
+				});
+				options.insertSnippet?.(view, true);
+			},
+		},
 	},
 	history: {
 		["h"]: historyKey(options, "toggle"),
@@ -2224,6 +2251,10 @@ function toCodemirrorKeymap(
 		const pasteCommand = getExplicitCommand(key, keybindings.paste) as
 			| ExplicitCommandDef<NonInsertMode>
 			| undefined;
+		const pasteBeforeCommand = getExplicitCommand(
+			key,
+			keybindings.pasteBefore,
+		) as ExplicitCommandDef<NonInsertMode> | undefined;
 		const spaceCommand = getExplicitCommand(key, keybindings.space) as
 			| ExplicitCommandDef<NonInsertMode>
 			| undefined;
@@ -2270,6 +2301,8 @@ function toCodemirrorKeymap(
 				result = apply(copyCommand, view, mode);
 			} else if (mode.minor === MinorMode.Paste && pasteCommand) {
 				result = apply(pasteCommand, view, mode);
+			} else if (mode.minor === MinorMode.PasteBefore && pasteBeforeCommand) {
+				result = apply(pasteBeforeCommand, view, mode);
 			} else if (mode.minor === MinorMode.History && historyCommand) {
 				result = apply(historyCommand, view, mode);
 			} else if (mode.minor === MinorMode.LeftBracket && leftBracketCommand) {
@@ -2817,6 +2850,8 @@ function minorModeLabel(mode: ModeState): string | null {
 			return "copy";
 		case MinorMode.Paste:
 			return "paste";
+		case MinorMode.PasteBefore:
+			return "paste before";
 		case MinorMode.History:
 			return "history";
 		default:
@@ -2939,6 +2974,8 @@ export interface Options {
 		html?: (view: ViewLike) => void;
 		markdown?: (view: ViewLike) => void;
 	};
+
+	insertSnippet?: (view: ViewLike, before: boolean) => void;
 
 	history?: (action: HistoryAction) => void;
 }

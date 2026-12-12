@@ -79,8 +79,8 @@ impl World for SimpleWorld {
         self.fonts.font(index)
     }
 
-    fn today(&self, _offset: Option<Duration>) -> Option<Datetime> {
-        Some(Datetime::from_ymd(2026, 1, 1).unwrap())
+    fn today(&self, offset: Option<Duration>) -> Option<Datetime> {
+        typst_kit::datetime::Time::system().today(offset)
     }
 }
 struct SimpleFiles {

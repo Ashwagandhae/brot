@@ -118,7 +118,7 @@ pub async fn search_palette(
                         payload: PaletteAction {
                             title: snippet,
                             path: None,
-                            icon: None,
+                            icon: Some("selection".to_owned()),
                             shortcut: None,
                             indent: true,
                             action: PartialAction {

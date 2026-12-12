@@ -12,10 +12,7 @@
     toVal,
     outputDisplay,
   }: {
-    checker: WithProps<
-      CheckerProps<StoreType, InputType>,
-      "toVal" | "onfinish" | "init" | "outputDisplay"
-    >;
+    checker: WithProps<CheckerProps<StoreType, InputType>>;
     toVal: (text: InputType) => ParseResult<StoreType>;
     onfinish: () => void;
     init: InputType;

@@ -110,6 +110,8 @@ function minorModeStr(minor: MinorMode) {
 			return "⌘y";
 		case MinorMode.Paste:
 			return "⌘p";
+		case MinorMode.PasteBefore:
+			return "⌘P";
 		case MinorMode.History:
 			return "H";
 		default: {

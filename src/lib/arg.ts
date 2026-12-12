@@ -21,6 +21,8 @@ export type ArgTypesMap = {
 	level: 1 | 2 | 3 | 4 | 5 | 6;
 	lang: string;
 	latex: LatexRender;
+	string: string;
+	snippetPath: string;
 };
 
 function verifyEnum<T extends string>(val: string, options: T[]): T;
@@ -49,11 +51,12 @@ export const parsers: {
 	url: unwrapParse(parseUrlFromString),
 	lang: unwrapParse(parseLangFromString),
 	latex: unwrapParse(parseLatexRenderFromString),
+	string: (val) => val,
+	snippetPath: (val) => val,
 };
 
 export type ArgPaletteMap = {
-	[K in keyof ArgTypesMap]: WithProps<
-		{ onfinish: (arg: ArgTypesMap[K] | null) => void },
-		"onfinish"
-	>;
+	[K in keyof ArgTypesMap]: WithProps<{
+		onfinish: (arg: ArgTypesMap[K] | null) => void;
+	}>;
 };

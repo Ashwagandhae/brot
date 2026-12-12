@@ -25,12 +25,24 @@ export function isTauri(): boolean {
 
 export let platform: Writable<Platform> = writable(getPlatformName());
 
-export async function openExternal(locater: Locater, selection?: string | null) {
+export async function openExternal(
+  locater: Locater,
+  selection?: string | null,
+  query?: string | null,
+) {
   if (getPlatformName() == "tab") {
     const url = locaterToUrl(locater);
-    window.open(selection == null ? url : `${url}&sel=${selection}`, "_blank");
+    const params = [
+      ...(selection == null ? [] : [`sel=${selection}`]),
+      ...(query == null ? [] : [query]),
+    ];
+    const full =
+      params.length === 0
+        ? url
+        : url + (url.includes("?") ? "&" : "?") + params.join("&");
+    window.open(full, "_blank");
   } else {
-    invoke("open_window", { locater, selection });
+    invoke("open_window", { locater, selection, query });
   }
 }
 

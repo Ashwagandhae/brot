@@ -126,6 +126,13 @@
         win.setAlwaysOnTop(!val);
       });
     },
+    newFromSnippet: (shouldOpenExternal) => {
+      if (shouldOpenExternal) {
+        openExternal("new", null, "snippet=");
+      } else {
+        goto("/new?snippet=");
+      }
+    },
     historyBack: () => {
       history.back();
     },

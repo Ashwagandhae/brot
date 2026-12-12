@@ -21,6 +21,8 @@ use crate::message::suggester::{
 use brot_git::{SyncDetail, SyncStatus};
 use brot_typst::previewer::utf16::Utf16Index;
 use brot_typst::previewer::{PreviewerResult, SelectionHtmlResult, SourceChange};
+use brot_typst::snippet::SnippetEval;
+use crate::message::snippet::{SnippetInfo, SnippetUsage};
 use crate::state::AppState;
 
 use anyhow::{Context, Result};
@@ -34,6 +36,7 @@ pub mod note;
 pub mod palette;
 pub mod palette_action;
 pub mod settings;
+pub mod snippet;
 pub mod suggester;
 pub mod tag;
 pub mod title;
@@ -116,6 +119,25 @@ pub enum ClientMessage {
     GitSync,
     GitCommit,
     GetLocation,
+    GetSnippets,
+    #[serde(rename_all = "camelCase")]
+    CreateSnippetPalette {
+        usage: SnippetUsage,
+    },
+    #[serde(rename_all = "camelCase")]
+    MarkSnippetUsed {
+        path: String,
+        usage: SnippetUsage,
+    },
+    #[serde(rename_all = "camelCase")]
+    EvaluateSnippet {
+        path: String,
+        /// JSON-encoded typst values, positional
+        args: Vec<String>,
+        /// resolves the lazy title generator when present
+        #[serde(default)]
+        title_args: Option<Vec<String>>,
+    },
     GetGitStatus,
     GetGitSyncDetail,
     #[serde(rename_all = "camelCase")]
@@ -158,6 +180,10 @@ pub enum ServerMessage {
     GitSync,
     GitCommit,
     GetLocation(Option<GeoPosition>),
+    GetSnippets(Vec<SnippetInfo>),
+    CreateSnippetPalette(SearcherId),
+    MarkSnippetUsed,
+    EvaluateSnippet(SnippetEval),
     GetGitStatus(SyncStatus),
     GetGitSyncDetail(SyncDetail),
     PreviewerUpdateSource(PreviewerResult),
@@ -283,6 +309,23 @@ pub async fn handle_message(message: ClientMessage, state: &AppState) -> Result<
         }
         GetLocation => Ok(ServerMessage::GetLocation(
             crate::device_location::current_location(&state.handle).await,
+        )),
+        GetSnippets => Ok(ServerMessage::GetSnippets(
+            snippet::get_snippets(state).await?,
+        )),
+        CreateSnippetPalette { usage } => Ok(ServerMessage::CreateSnippetPalette(
+            snippet::create_snippet_palette(state, usage).await?,
+        )),
+        MarkSnippetUsed { path, usage } => {
+            snippet::mark_snippet_used(state, path, usage).await?;
+            Ok(ServerMessage::MarkSnippetUsed)
+        }
+        EvaluateSnippet {
+            path,
+            args,
+            title_args,
+        } => Ok(ServerMessage::EvaluateSnippet(
+            snippet::evaluate_snippet(state, path, args, title_args).await?,
         )),
         GetGitStatus => Ok(ServerMessage::GetGitStatus(state.git.status().await)),
         GetGitSyncDetail => Ok(ServerMessage::GetGitSyncDetail(state.git.detail().await)),

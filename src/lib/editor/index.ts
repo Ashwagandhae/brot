@@ -34,7 +34,7 @@ import {
 import { pasteHtml, pasteMarkdown, pasteRich } from "./pasteSelection";
 import { syntaxNodeFoldService } from "./fold";
 import { helix, helixModeInfo, type HistoryAction } from "./helix/lib";
-import { commands, type TypableCommand } from "./helix/lib";
+import { commands, type TypableCommand, type ViewLike } from "./helix/lib";
 
 export type Options = {
 	helix: boolean;
@@ -42,6 +42,7 @@ export type Options = {
 	linkHandler: (url: string) => void;
 	commands?: TypableCommand[];
 	history?: (action: HistoryAction) => void;
+	insertSnippet?: (view: ViewLike, before: boolean) => void;
 };
 
 export function typstishLivePreview(options: Options): Extension {
@@ -98,6 +99,7 @@ export function typstishLivePreview(options: Options): Extension {
 						html: pasteHtml,
 						markdown: pasteMarkdown,
 					},
+					insertSnippet: options.insertSnippet,
 					history: options.history,
 				}),
 				commands.of(options.commands ?? []),

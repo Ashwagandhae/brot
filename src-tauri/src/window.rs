@@ -121,10 +121,16 @@ pub fn open_window(
     state: State<'_, AppState>,
     locater: Locater,
     selection: Option<String>,
+    query: Option<String>,
 ) {
     let mut path = locater.into_path();
     if let (Locater::Note { .. }, Some(selection)) = (&locater, selection) {
         path = format!("{}&sel={selection}", path.display()).into();
+    }
+    if let Some(query) = query {
+        let path_str = path.display().to_string();
+        let separator = if path_str.contains('?') { '&' } else { '?' };
+        path = format!("{path_str}{separator}{query}").into();
     }
     open_and_get_window_at(app, state, path);
 }

@@ -13,6 +13,7 @@ typst-library = "0.15.0"
 typst-svg = "0.15.0"
 comemo = "0.5.1"
 ecow = "0.3.0"
+anyhow.workspace = true
 
 [dependencies.typst-kit]
 version = "0.15.0"
