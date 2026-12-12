@@ -29,6 +29,7 @@ import {
 	unfoldCode,
 } from "@codemirror/language";
 import {
+	CharCategory,
 	EditorSelection,
 	EditorState,
 	type Extension,
@@ -500,6 +501,14 @@ const helixCommandBindings: (options: Options) => {
 	rightBracket: Record<string, CommandDef<NonInsertMode>>;
 } = (options: Options) => ({
 	insert: {
+		// the platform-native undo gesture must hit helix's history, not
+		// the webview's contenteditable undo stack
+		["Mod-z"](view) {
+			helixUndo(view, 1);
+		},
+		["Mod-Shift-z"](view) {
+			helixRedo(view, 1);
+		},
 		Backspace(view) {
 			deleteCharBackward(view);
 		},
@@ -1014,8 +1023,7 @@ const helixCommandBindings: (options: Options) => {
 			},
 		},
 		["w"](view, mode) {
-			// FIXME: this is a temporary hack to have something
-			moveByGroup(view, mode, true);
+			moveNextWordStart(view, mode);
 		},
 		["e"](view, mode) {
 			moveByGroup(view, mode, true);
@@ -1135,6 +1143,14 @@ const helixCommandBindings: (options: Options) => {
 			helixUndo(view, cmdCount(mode), [resetCount(mode)]);
 		},
 		["U"](view, mode) {
+			helixRedo(view, cmdCount(mode), [resetCount(mode)]);
+		},
+		// the platform-native undo gesture must hit helix's history, not the
+		// webview's contenteditable undo stack
+		["Mod-z"](view, mode) {
+			helixUndo(view, cmdCount(mode), [resetCount(mode)]);
+		},
+		["Mod-Shift-z"](view, mode) {
 			helixRedo(view, cmdCount(mode), [resetCount(mode)]);
 		},
 		["x"](view, mode) {
@@ -2095,6 +2111,47 @@ const helixCommandBindings: (options: Options) => {
 		["g"]: historyKey(options, "nextChange"),
 	},
 });
+
+/// helix `w`: head lands on the next word start, selecting the rest of
+/// the current word run plus the whitespace after it; starting on a word
+/// boundary re-anchors at the head, so repeated presses walk word by word
+function moveNextWordStart(view: EditorView, mode: NormalLikeMode) {
+	const normal = mode.type === ModeType.Normal;
+	const doc = view.state.doc;
+	const categorize = view.state.charCategorizer(0);
+	const catAt = (pos: number): CharCategory | null => {
+		if (pos >= doc.length) return null;
+		return categorize(doc.sliceString(pos, nextClusterBreak(doc, pos, true)));
+	};
+	const tr = view.state.changeByRange((range) => {
+		const start = Math.max(range.head, range.anchor);
+		if (start >= doc.length) return { range };
+		let head = start;
+		const startCat = catAt(head);
+		if (startCat !== CharCategory.Space) {
+			while (head < doc.length && catAt(head) === startCat) {
+				head = nextClusterBreak(doc, head, true);
+			}
+		}
+		while (head < doc.length && catAt(head) === CharCategory.Space) {
+			head = nextClusterBreak(doc, head, true);
+		}
+		if (head === start) return { range };
+		let anchor: number;
+		if (normal) {
+			const before =
+				start > 0 ? catAt(nextClusterBreak(doc, start, false)) : null;
+			anchor =
+				before != null && before === catAt(start)
+					? Math.min(range.anchor, range.head)
+					: start;
+		} else {
+			anchor = range.anchor;
+		}
+		return { range: EditorSelection.range(anchor, head) };
+	});
+	view.dispatch(tr);
+}
 
 function moveByGroup(view: EditorView, mode: NormalLikeMode, forward: boolean) {
 	const normal = mode.type === ModeType.Normal;
@@ -3175,6 +3232,30 @@ export function helix(options: Options = {}): Extension {
 		...(options.readClipboardText
 			? [clipboardTextReader.of(options.readClipboardText)]
 			: []),
+		// outside insert mode the document only changes through commands:
+		// swallow any text the browser would insert (unbound printable
+		// keys, autocorrect, dictation) ...
+		Prec.lowest(
+			EditorView.inputHandler.of((view, _from, _to, _text) => {
+				const mode = view.state.field(modeField);
+				return mode.type !== ModeType.Insert && !mode.expecting;
+			}),
+		),
+		// ... and block native editing gestures (menu paste/cut, backspace
+		// deletions, webview undo) before they mutate the contenteditable;
+		// composition events stay untouched so IME key mapping still works
+		Prec.lowest(
+			EditorView.domEventHandlers({
+				beforeinput(event, view) {
+					const mode = view.state.field(modeField);
+					if (mode.type === ModeType.Insert || mode.expecting) return;
+					if (!view.contentDOM.contains(event.target as Node)) return;
+					if (event.inputType.startsWith("insertComposition")) return;
+					event.preventDefault();
+					return true;
+				},
+			}),
+		),
 		EditorView.theme({
 			".cm-hx-block-cursor .cm-cursor": {
 				display: "none !important",
