@@ -2631,10 +2631,108 @@ const modeUpdateListener = EditorView.updateListener.of((viewUpdate) => {
 	panel.setLineCol();
 });
 
+export type HelixModeColorSet = {
+	cursor?: string;
+	cursorPrimary?: string;
+	selection?: string;
+	selectionPrimary?: string;
+};
+
+export type HelixModeColors = {
+	/// text color inside block cursors
+	cursorFg?: string;
+	normal?: HelixModeColorSet;
+	select?: HelixModeColorSet;
+};
+
+/// the default mode-distinguishing colors (normal blues, select golds)
+/// as --hx-* variables; hosts override per key, replace wholesale with
+/// their own theme via `modeColors: false`, or redefine the variables
+/// in plain CSS
+export function helixModeColors(colors: HelixModeColors = {}): Extension {
+	const normal = colors.normal ?? {};
+	const select = colors.select ?? {};
+	return EditorView.theme({
+		"&": {
+			"--hx-cursor-fg": colors.cursorFg ?? "#282C34",
+			"--hx-cursor": normal.cursor ?? "#7489CF",
+			"--hx-cursor-primary": normal.cursorPrimary ?? "#A5BAF5",
+			"--hx-sel": normal.selection ?? "#353C4D",
+			"--hx-sel-primary": normal.selectionPrimary ?? "#3E4A66",
+		},
+		".cm-hx-select": {
+			"--hx-cursor": select.cursor ?? "#C79B57",
+			"--hx-cursor-primary": select.cursorPrimary ?? "#EFC283",
+			"--hx-sel": select.selection ?? "#453E2E",
+			"--hx-sel-primary": select.selectionPrimary ?? "#5A4B32",
+		},
+	});
+}
+
+export type HelixBindingContext = {
+	/// the pending count prefix, 1 when none was typed
+	count: number;
+};
+
+/// a host-supplied key binding: a command, a descriptor, or null to
+/// unbind the built-in on that key
+export type HelixBinding =
+	| null
+	| ((view: ViewLike) => void)
+	| {
+			run: (view: ViewLike, ctx: HelixBindingContext) => void;
+			/// group the command's (possibly async) edits as one undo step
+			checkpoint?: boolean;
+			/// return to normal/select mode first, like built-in minor-mode
+			/// commands do (default true)
+			exitMode?: boolean;
+	  };
+
+export type HelixBindings = Partial<
+	Record<
+		| "normal"
+		| "goto"
+		| "match"
+		| "space"
+		| "view"
+		| "copy"
+		| "paste"
+		| "pasteBefore"
+		| "history",
+		Record<string, HelixBinding>
+	>
+>;
+
+function adaptBinding(binding: Exclude<HelixBinding, null>) {
+	const descriptor = typeof binding === "function" ? { run: binding } : binding;
+	const exitMode = descriptor.exitMode ?? true;
+	const command = (view: ViewLike, mode: NonInsertMode) => {
+		if (exitMode) {
+			view.dispatch({
+				effects:
+					mode.type === ModeType.Normal ? MODE_EFF.NORMAL : MODE_EFF.SELECT,
+			});
+		}
+		descriptor.run(view, { count: cmdCount(mode) });
+	};
+	return descriptor.checkpoint ? { checkpoint: true as const, command } : command;
+}
+
 const helixKeymap = (options: Options) => {
-	let { keybindings, altKeybindingsHandler, charCommands } = toCodemirrorKeymap(
-		helixCommandBindings(options),
-	);
+	const records = helixCommandBindings(options);
+	for (const [modeName, overrides] of Object.entries(options.bindings ?? {})) {
+		const record = records[modeName as keyof HelixBindings];
+		if (record == null || overrides == null) continue;
+		for (const [key, binding] of Object.entries(overrides)) {
+			if (binding === null) {
+				delete record[key];
+			} else {
+				record[key] = adaptBinding(binding) as (typeof record)[string];
+			}
+		}
+	}
+	let { keybindings, altKeybindingsHandler, charCommands } =
+		toCodemirrorKeymap(records);
 	return [
 		keymap.of(keybindings),
 		altKeybindingsHandler,
@@ -3013,6 +3111,11 @@ export interface Options {
 	openLink?: (pos: number, state: EditorState) => void;
 	/// how the "+" register reads the system clipboard
 	readClipboardText?: () => Promise<string>;
+	/// per-mode key overrides, merged over the built-ins (null unbinds)
+	bindings?: HelixBindings;
+	/// the built-in mode-distinguishing cursor/selection colors; an
+	/// object overrides individual colors, false omits them entirely
+	modeColors?: HelixModeColors | false;
 
 	/**
 	 * Interpret characters typed through an IME as key commands in
@@ -3260,10 +3363,47 @@ export function helix(options: Options = {}): Extension {
 			".cm-hx-block-cursor .cm-cursor": {
 				display: "none !important",
 			},
+			// structural rules only; colors come from the --hx-* variables
+			// (helixModeColors defaults, a host theme, or plain CSS)
 			".cm-hx-block-cursor .cm-hx-cursor": {
-				background: "#ccc",
+				background: "var(--hx-cursor, #ccc)",
 			},
+			".cm-hx-block-cursor span.cm-hx-cursor": {
+				background: "var(--hx-cursor, #ccc)",
+				color: "var(--hx-cursor-fg)",
+			},
+			".cm-hx-block-cursor .cm-hx-cursor-primary": {
+				background: "var(--hx-cursor-primary, #ddd)",
+			},
+			".cm-hx-block-cursor span.cm-hx-cursor-primary": {
+				background: "var(--hx-cursor-primary, #ddd)",
+				color: "var(--hx-cursor-fg)",
+			},
+			// spans nested inside the anchor set their own color, which
+			// beats the inherited cursor foreground
+			".cm-hx-block-cursor span.cm-hx-cursor span": {
+				color: "var(--hx-cursor-fg)",
+			},
+			".cm-hx-selection": {
+				backgroundColor: "var(--hx-sel)",
+			},
+			".cm-hx-selection-primary": {
+				backgroundColor: "var(--hx-sel-primary)",
+			},
+			"&.cm-focused .cm-hx-selection-primary-rect": {
+				background: "var(--hx-sel-primary)",
+			},
+			"& .cm-selectionBackground": {
+				background: "var(--hx-sel)",
+			},
+			"&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground":
+				{
+					background: "var(--hx-sel)",
+				},
 		}),
+		...(options.modeColors === false
+			? []
+			: [helixModeColors(options.modeColors)]),
 		endlineCursorLayer,
 		panelStyles,
 		...(options?.drawSelection !== false

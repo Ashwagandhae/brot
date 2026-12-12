@@ -79,6 +79,38 @@ resolve: {
 }
 ```
 
+### Custom keybindings
+
+`helix({ bindings })` merges per-mode key overrides over the built-ins;
+`null` unbinds a key. Commands get a plain `(view, { count })` shape —
+the library handles returning to normal/select mode afterward (opt out
+with `exitMode: false`) and undo grouping (`checkpoint: true`):
+
+```ts
+helix({
+	bindings: {
+		space: {
+			e: (view) => openAttachmentPicker(),
+			s: { run: insertSignature, checkpoint: true },
+			c: null, // unbind the built-in comment toggle
+		},
+	},
+});
+```
+
+Modes: `normal`, `goto`, `match`, `space`, `view`, `copy`, `paste`,
+`pasteBefore`, `history`.
+
+### Mode colors
+
+Helix ships mode-distinguishing colors by default (normal blues, select
+golds) through `--hx-cursor`, `--hx-cursor-primary`, `--hx-sel`,
+`--hx-sel-primary`, `--hx-cursor-fg`. Override individual colors with
+`helix({ modeColors: { select: { cursor: "#..." } } })`, disable
+entirely with `modeColors: false`, or just redefine the `--hx-*`
+variables in CSS (a theme at higher precedence wins, which is how brot
+applies its own palette).
+
 ### Combining helix with @codemirror/autocomplete
 
 `autocompletion()` mounts its keymap at `Prec.highest` and consumes
