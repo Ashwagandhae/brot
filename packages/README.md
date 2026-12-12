@@ -1,0 +1,89 @@
+# brötchen
+
+CodeMirror 6 packages extracted from [brot](../). Pure TypeScript source
+exports, no build step; your bundler compiles them.
+
+- **broetchen-typst** — typst rich-text editing: the `typst()` language
+  (incremental wasm parser), inline markup / list / heading rendering,
+  folds, themes, copy/paste conversions (pandoc), and the
+  `selectionHtmlRenderer` / `typstClipboard` facets that integrations
+  fulfill.
+- **broetchen-typst-preview** — the live preview decorations. No I/O of
+  its own: `typstPreview(factory)` takes your `TypstPreviewer`
+  implementation (`updateSource`, `selectionHtml`, `closeEditorView`)
+  per editor view, and also fulfills broetchen-typst's copy-as-html
+  renderer. Brot implements it over its daemon; anything that compiles
+  typst works.
+- **broetchen-helix** — helix modal keybindings for any CM6 editor:
+  `helix(options)` with host hooks (`openLink`, `readClipboardText`,
+  `insertSnippet`, `copySelection`/`pasteSelection`, `history`), plus
+  `helixSelectionLayers` and the mode helpers. Language-agnostic.
+
+## Consuming from another app
+
+```jsonc
+// package.json (until these are published)
+"broetchen-typst": "file:../brot/packages/broetchen-typst",
+"broetchen-helix": "file:../brot/packages/broetchen-helix",
+```
+
+```ts
+const view = new EditorView({
+	doc: source,
+	parent: element,
+	extensions: [
+		typst(),
+		theme,
+		inlineMarkupTheme, inlineMarkupPlugin,
+		listTheme, listPlugin, indentPlugin,
+		dynamicHeadingSizes, dynamicHeadingTheme,
+		wrappingPlugin,
+		helix({ /* hooks */ }),
+		helixSelectionLayers,
+		// optional, when you have a previewer:
+		typstPreview((viewId) => new MyPreviewer(viewId)),
+	],
+});
+```
+
+### Bundler requirements
+
+- `vite-plugin-wasm` plus this alias (the typst parser's wasm lives in a
+  subpath the package's exports map doesn't expose):
+
+  ```ts
+  { find: "@codemirror-lang-typst/wasm/typst_syntax.js",
+    replacement: ".../node_modules/codemirror-lang-typst/wasm/typst_syntax.js" }
+  ```
+
+- Top-level await: with a modern vite, `build: { target: "esnext" }` is
+  sufficient. `vite-plugin-top-level-await` is NOT needed and has been
+  seen to fail against vite 6 (swc "missing field `type`").
+
+### One copy of CodeMirror, non-negotiable
+
+All `@codemirror/*` packages are peerDependencies because CM compares
+facets and fields by class identity: two copies of `@codemirror/state`
+produce "Unrecognized extension value in extension set". With `file:`
+symlinked packages, node's resolver WILL find a second copy through the
+symlink unless you dedupe:
+
+```ts
+resolve: {
+	dedupe: [
+		"@codemirror/state", "@codemirror/view", "@codemirror/language",
+		"@codemirror/commands", "@codemirror/search", "@codemirror/lint",
+		"@codemirror/language-data", "@lezer/common", "@lezer/highlight",
+		"codemirror", "codemirror-lang-typst",
+	],
+}
+```
+
+### Theming
+
+Everything keys off CSS custom properties on an ancestor element:
+`--font-prop`, `--font-mono`, `--font-size`, `--font-size-mono`,
+`--text`, `--text-weak`, `--text-strong`, `--back` (full set in brot's
+`src/global.css`). Highlighting colors come from whatever
+`syntaxHighlighting(...)` style the host adds (brot layers
+one-dark plus its font-switching `tagHighlight`).
