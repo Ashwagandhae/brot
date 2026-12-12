@@ -79,6 +79,12 @@ resolve: {
 }
 ```
 
+Dedupe fixes the runtime; TypeScript may still resolve the packages'
+types against brot's own node_modules copy and complain that two
+structurally identical CM types differ. Harmless — cast at the seam
+(e.g. `Parameters<typeof helixModeInfo>[0]`) or dedupe at the
+package-manager level instead of vite's.
+
 ### Custom keybindings
 
 `helix({ bindings })` merges per-mode key overrides over the built-ins;
