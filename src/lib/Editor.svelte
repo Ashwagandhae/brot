@@ -311,10 +311,6 @@
             onselectionchange?.();
           }
         }),
-        EditorView.cursorScrollMargin.of({
-          x: 0,
-          y: 100,
-        }),
       ],
       parent: element,
     });

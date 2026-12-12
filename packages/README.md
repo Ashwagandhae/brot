@@ -107,6 +107,13 @@ helix({
 Modes: `normal`, `goto`, `match`, `space`, `view`, `copy`, `paste`,
 `pasteBefore`, `history`.
 
+### Scrolloff
+
+Helix keeps the cursor away from the editor's edges when scrolling
+(100px vertically by default). Tune with
+`helix({ scrollMargin: { x: 0, y: 48 } })` or a single number for both
+axes; `scrollMargin: false` falls back to codemirror's 5px default.
+
 ### Mode colors
 
 Helix ships mode-distinguishing colors by default (normal blues, select

@@ -3120,6 +3120,10 @@ export interface Options {
 	/// the built-in mode-distinguishing cursor/selection colors; an
 	/// object overrides individual colors, false omits them entirely
 	modeColors?: HelixModeColors | false;
+	/// scrolloff: how far scrolling keeps the cursor from the editor's
+	/// edges, in pixels (number for both axes, or per axis). Defaults
+	/// to { x: 0, y: 100 }; false falls back to codemirror's 5px
+	scrollMargin?: number | { x: number; y: number } | false;
 
 	/**
 	 * Interpret characters typed through an IME as key commands in
@@ -3408,6 +3412,13 @@ export function helix(options: Options = {}): Extension {
 		...(options.modeColors === false
 			? []
 			: [helixModeColors(options.modeColors)]),
+		...(options.scrollMargin === false
+			? []
+			: [
+					EditorView.cursorScrollMargin.of(
+						options.scrollMargin ?? { x: 0, y: 100 },
+					),
+				]),
 		endlineCursorLayer,
 		panelStyles,
 		...(options?.drawSelection !== false
