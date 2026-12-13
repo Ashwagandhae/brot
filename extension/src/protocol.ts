@@ -35,6 +35,7 @@ export type HostMessage =
 /// editor iframe -> content script
 export type EditorMessage =
 	| { type: "broetchen-ready" }
+	| { type: "broetchen-view-ready" }
 	| { type: "broetchen-submit"; text: string; settings: ElementSettings }
 	| { type: "broetchen-close" }
 	| { type: "broetchen-bubble"; text: string };

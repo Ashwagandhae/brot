@@ -1,9 +1,12 @@
+import "@fontsource-variable/jetbrains-mono";
+import { syntaxHighlighting } from "@codemirror/language";
 import {
 	Compartment,
 	EditorState,
 	Prec,
 	type Extension,
 } from "@codemirror/state";
+import { oneDarkHighlightStyle } from "@codemirror/theme-one-dark";
 import { EditorView, keymap } from "@codemirror/view";
 import {
 	commands,
@@ -21,6 +24,7 @@ import {
 	inlineMarkupTheme,
 	listPlugin,
 	listTheme,
+	tagHighlight,
 	theme as typstTheme,
 	typst,
 	wrappingPlugin,
@@ -37,6 +41,8 @@ import {
 } from "../protocol";
 import { luminance, parseColor } from "../colors";
 import { DaemonPreviewer, probeDaemon, setDaemonUrl } from "./daemonPreviewer";
+import { oneLightHighlightStyle } from "./oneLight";
+import { rawLinesPlugin } from "./rawLines";
 
 const PARENT_ORIGIN = "*"; // the parent page's origin is unknown by design
 
@@ -53,6 +59,7 @@ const OUTPUT_LABELS: Record<OutputMode, string> = {
 };
 
 let view: EditorView | null = null;
+let colorScheme: "light" | "dark" = "dark";
 let inputMode: InputMode = "raw";
 let outputMode: OutputMode = "text";
 let singleLine = false;
@@ -76,6 +83,13 @@ function richExtensions(withPreview: boolean): Extension {
 	const exts: Extension[] = [
 		typst(),
 		typstTheme,
+		// prose follows the page fonts via the mimic vars; code gets
+		// jetbrains mono with atom one dark/light colors per scheme
+		syntaxHighlighting(
+			colorScheme === "dark" ? oneDarkHighlightStyle : oneLightHighlightStyle,
+		),
+		syntaxHighlighting(tagHighlight),
+		rawLinesPlugin,
 		inlineMarkupTheme,
 		inlineMarkupPlugin,
 		listTheme,
@@ -105,7 +119,9 @@ async function setInputMode(mode: InputMode) {
 		view.dispatch({ effects: richCompartment.reconfigure([]) });
 		bubble("input mode: raw text");
 	} else {
-		if (daemonUp === null) daemonUp = await probeDaemon();
+		// probe afresh on every switch: the daemon may have been started
+		// (or stopped) since the last time this editor looked
+		daemonUp = await probeDaemon();
 		outputMode = "rich";
 		view.dispatch({
 			effects: richCompartment.reconfigure(richExtensions(daemonUp)),
@@ -296,7 +312,7 @@ function mimicTheme(styles: MimicStyles): Extension {
 			backgroundColor: styles.backgroundColor,
 			color: styles.color,
 			"--font-prop": styles.fontFamily,
-			"--font-mono": styles.fontFamily,
+			"--font-mono": "'JetBrains Mono Variable', ui-monospace, monospace",
 			"--font-size": styles.fontSize,
 			"--font-size-mono": styles.fontSize,
 			"--text": styles.color,
@@ -308,6 +324,10 @@ function mimicTheme(styles: MimicStyles): Extension {
 			lineHeight: styles.lineHeight === "normal" ? "1.4" : styles.lineHeight,
 			caretColor: styles.color,
 		},
+		".bx-raw-line": {
+			fontFamily: "var(--font-mono)",
+			fontSize: "var(--font-size-mono)",
+		},
 		"&.cm-focused .cm-cursor": {
 			borderLeftColor: styles.color,
 		},
@@ -317,6 +337,7 @@ function mimicTheme(styles: MimicStyles): Extension {
 function createEditor(init: Extract<HostMessage, { type: "broetchen-init" }>) {
 	if (init.daemonUrl !== undefined) setDaemonUrl(init.daemonUrl);
 	document.documentElement.style.colorScheme = init.styles.colorScheme;
+	colorScheme = init.styles.colorScheme;
 	inputMode = init.settings.inputMode;
 	outputMode = init.settings.outputMode;
 	singleLine = init.singleLine;
@@ -342,6 +363,7 @@ function createEditor(init: Extract<HostMessage, { type: "broetchen-init" }>) {
 		normal: {
 			Enter: { ...submit_, checkpoint: true },
 			"Mod-Enter": { ...submit_, checkpoint: true },
+			Escape: { ...submit_, checkpoint: true },
 		},
 		insert: {
 			"Mod-Enter": { ...submit_, exitMode: true },
@@ -399,6 +421,7 @@ function createEditor(init: Extract<HostMessage, { type: "broetchen-init" }>) {
 		],
 	});
 	view.focus();
+	send({ type: "broetchen-view-ready" });
 
 	if (inputMode === "rich") {
 		// re-enter rich mode from saved settings (probes the daemon)
@@ -425,6 +448,7 @@ window.addEventListener("message", (event: MessageEvent) => {
 			});
 		}
 		view.focus();
+		send({ type: "broetchen-view-ready" });
 	}
 });
 

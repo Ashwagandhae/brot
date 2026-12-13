@@ -8,7 +8,7 @@ import {
 	type MimicStyles,
 } from "./protocol";
 
-type Editable = HTMLTextAreaElement | HTMLInputElement;
+type Editable = HTMLTextAreaElement | HTMLInputElement | HTMLElement;
 
 const EDITOR_URL = browser.runtime.getURL("editor.html");
 const EDITOR_ORIGIN = new URL(EDITOR_URL).origin;
@@ -26,7 +26,17 @@ function isEditable(el: Element | null): el is Editable {
 			(el.type === "text" || el.type === "") && !el.readOnly && !el.disabled
 		);
 	}
-	return false;
+	return el instanceof HTMLElement && el.isContentEditable;
+}
+
+/// the field's current plain text, whatever kind of field it is
+function fieldText(el: Editable): string {
+	if (el instanceof HTMLTextAreaElement || el instanceof HTMLInputElement) {
+		return el.value;
+	}
+	// innerText renders \n for line/paragraph breaks; a lone trailing
+	// newline is just the last block's terminator
+	return el.innerText.replace(/\n$/, "");
 }
 
 /// zapper-style stable key for "the same part of the UI" across reloads
@@ -77,7 +87,9 @@ function resolveBackground(el: Element): string {
 		const parsed = parseColor(bg);
 		if (parsed !== null && parsed.a >= 0.5) return bg;
 	}
-	return "rgb(255, 255, 255)";
+	// nothing painted anywhere (portal/popout layers): assume dark —
+	// safer with light text, and real light sites paint backgrounds
+	return "rgb(40, 44, 52)";
 }
 
 function mimicStyles(el: Editable): MimicStyles {
@@ -95,18 +107,33 @@ function mimicStyles(el: Editable): MimicStyles {
 
 /// write a value so framework-controlled inputs (React etc.) notice
 function writeBack(el: Editable, text: string) {
-	const proto =
-		el instanceof HTMLTextAreaElement
-			? HTMLTextAreaElement.prototype
-			: HTMLInputElement.prototype;
-	const setter = Object.getOwnPropertyDescriptor(proto, "value")?.set;
-	if (setter) {
-		setter.call(el, text);
-	} else {
-		el.value = text;
+	if (el instanceof HTMLTextAreaElement || el instanceof HTMLInputElement) {
+		const proto =
+			el instanceof HTMLTextAreaElement
+				? HTMLTextAreaElement.prototype
+				: HTMLInputElement.prototype;
+		const setter = Object.getOwnPropertyDescriptor(proto, "value")?.set;
+		if (setter) {
+			setter.call(el, text);
+		} else {
+			el.value = text;
+		}
+		el.dispatchEvent(new Event("input", { bubbles: true }));
+		el.dispatchEvent(new Event("change", { bubbles: true }));
+		return;
 	}
-	el.dispatchEvent(new Event("input", { bubbles: true }));
-	el.dispatchEvent(new Event("change", { bubbles: true }));
+	// contenteditable (discord, google messages, ...): go through
+	// execCommand so the edit runs the editor framework's beforeinput
+	// pipeline and its model stays consistent
+	el.focus();
+	document.execCommand("selectAll");
+	const ok = text === ""
+		? document.execCommand("delete")
+		: document.execCommand("insertText", false, text);
+	if (!ok) {
+		el.textContent = text;
+		el.dispatchEvent(new InputEvent("input", { bubbles: true, data: text }));
+	}
 }
 
 let bubbleEl: HTMLDivElement | null = null;
@@ -177,6 +204,10 @@ class Overlay {
 				}
 				break;
 			}
+			case "broetchen-view-ready": {
+				this.show();
+				break;
+			}
 			case "broetchen-submit": {
 				writeBack(this.el, msg.text);
 				void saveSettings(this.el, msg.settings);
@@ -216,11 +247,12 @@ class Overlay {
 		this.rafId = requestAnimationFrame(this.reposition);
 	};
 
+	/// the iframe stays hidden until the editor confirms the init took
+	/// effect (view-ready) — showing earlier flashes an opaque white
+	/// canvas while the color schemes still mismatch
 	async open() {
-		const text = this.el.value;
+		const text = fieldText(this.el);
 		this.visible = true;
-		this.iframe.style.display = "block";
-		this.reposition();
 		if (!this.ready) {
 			this.pendingInit = await this.initMessage(text);
 		} else if (this.initialized) {
@@ -229,6 +261,12 @@ class Overlay {
 			this.post(await this.initMessage(text));
 			this.initialized = true;
 		}
+	}
+
+	private show() {
+		if (!this.visible) return;
+		this.iframe.style.display = "block";
+		this.reposition();
 		this.iframe.focus();
 	}
 

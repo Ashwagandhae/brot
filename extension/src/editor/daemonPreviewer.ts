@@ -6,7 +6,9 @@ import type {
 	Utf16Range,
 } from "broetchen-typst-preview";
 
-export let daemonUrl = "http://localhost:4242/message";
+// 127.0.0.1, not localhost: firefox resolves localhost to ::1 first
+// and the daemon binds only ipv4
+export let daemonUrl = "http://127.0.0.1:4242/message";
 
 export function setDaemonUrl(url: string) {
 	daemonUrl = url;
