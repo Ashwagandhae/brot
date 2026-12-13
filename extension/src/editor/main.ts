@@ -8,8 +8,10 @@ import { EditorView, keymap } from "@codemirror/view";
 import {
 	commands,
 	helix,
+	helixModeColors,
 	helixSelectionLayers,
 	type HelixBinding,
+	type HelixModeColors,
 } from "broetchen-helix";
 import {
 	dynamicHeadingSizes,
@@ -34,6 +36,7 @@ import {
 	type MimicStyles,
 	type OutputMode,
 } from "../protocol";
+import { luminance, parseColor } from "../colors";
 import { DaemonPreviewer, probeDaemon, setDaemonUrl } from "./daemonPreviewer";
 
 const PARENT_ORIGIN = "*"; // the parent page's origin is unknown by design
@@ -92,11 +95,12 @@ function richExtensions(withPreview: boolean): Extension {
 			}),
 		);
 	}
-	// the typst theme sets its own fonts, colors and a 0.9x font size;
-	// a later-registered copy of the mimic theme wins the css order and
-	// keeps the field's look
+	// the typst theme sets its own fonts, colors, --hx-* vars and a 0.9x
+	// font size; later-registered copies of the mimic and mode-color
+	// themes win the css order and keep the field-adapted look
 	if (currentStyles !== null) {
 		exts.push(mimicTheme(currentStyles));
+		exts.push(helixModeColors(adaptiveModeColors(currentStyles)));
 	}
 	return exts;
 }
@@ -241,6 +245,50 @@ const stripNewlines = EditorState.transactionFilter.of((tr) => {
 	return [];
 });
 
+/// helix cursor/selection colors adapted to the field: the hue stays
+/// birne's one-dark blues/golds, selections are alpha-based so they
+/// blend with any background (over one-dark they composite to exactly
+/// birne's opaque values), and the char under the block cursor inverts
+/// against the text color
+function adaptiveModeColors(styles: MimicStyles): HelixModeColors {
+	const back = parseColor(styles.backgroundColor);
+	const dark = back === null ? true : luminance(back) < 0.5;
+	const blue = "116, 137, 207";
+	const gold = "199, 155, 87";
+	if (dark) {
+		return {
+			cursorFg: "#282C34",
+			normal: {
+				cursor: "#7489CF",
+				cursorPrimary: "#A5BAF5",
+				selection: `rgba(${blue}, 0.17)`,
+				selectionPrimary: `rgba(${blue}, 0.33)`,
+			},
+			select: {
+				cursor: "#C79B57",
+				cursorPrimary: "#EFC283",
+				selection: `rgba(${gold}, 0.18)`,
+				selectionPrimary: `rgba(${gold}, 0.31)`,
+			},
+		};
+	}
+	return {
+		cursorFg: "#FFFFFF",
+		normal: {
+			cursor: "#6C81C9",
+			cursorPrimary: "#44599F",
+			selection: `rgba(${blue}, 0.22)`,
+			selectionPrimary: `rgba(${blue}, 0.40)`,
+		},
+		select: {
+			cursor: "#C79B57",
+			cursorPrimary: "#9A7222",
+			selection: `rgba(${gold}, 0.25)`,
+			selectionPrimary: `rgba(${gold}, 0.45)`,
+		},
+	};
+}
+
 function mimicTheme(styles: MimicStyles): Extension {
 	return EditorView.theme({
 		"&": {
@@ -302,6 +350,7 @@ function createEditor(init: Extract<HostMessage, { type: "broetchen-init" }>) {
 				// native typing caret in insert mode, like brot itself
 				config: { "editor.cursor-shape.insert": "bar" },
 				drawSelection: false,
+				modeColors: adaptiveModeColors(init.styles),
 				bindings: {
 					insert: {
 						"Mod-Enter": { run: () => void submit(), exitMode: true },
