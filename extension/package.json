@@ -6,8 +6,6 @@
 	"scripts": {
 		"build": "vite build && vite build -c vite.content.config.ts && vite build -c vite.background.config.ts && node copy-manifest.mjs",
 		"package": "npm run build && rm -f broetchen.xpi && cd dist && zip -qr ../broetchen.xpi . && cd .. && echo 'broetchen.xpi ready — install via about:addons > gear > Install Add-on From File'",
-		"dev:zen": "npm run build && web-ext run --source-dir dist --firefox /Applications/Zen.app/Contents/MacOS/zen",
-		"dev:firefox": "npm run build && web-ext run --source-dir dist",
 		"check": "tsc --noEmit"
 	},
 	"dependencies": {
@@ -22,7 +20,6 @@
 		"@types/firefox-webext-browser": "^120.0.4",
 		"typescript": "^5.6.0",
 		"vite": "^6.0.0",
-		"vite-plugin-wasm": "^3.3.0",
-		"web-ext": "^8.3.0"
+		"vite-plugin-wasm": "^3.3.0"
 	}
 }

@@ -21,10 +21,10 @@ in manifest.json, `npm run package`, then about:addons → gear →
 Install Add-on From File → `broetchen.xpi`. A permanent install is a
 copy — repeat this to pick up code changes.
 
-For development, `npm run dev:zen` (or `dev:firefox`) launches the
-browser via web-ext with the extension loaded from dist/ in a
-throwaway profile and auto-reloads it whenever dist/ changes — run
-`npm run build` in another terminal to push an update live.
+For development in your own browser, prefer a temporary load
+(about:debugging → Load Temporary Add-on → dist/manifest.json): it
+reads from dist/, so after `npm run build` the card's Reload button
+picks up changes without reinstalling.
 
 ## Use
 
