@@ -1,4 +1,5 @@
 import { finder } from "@medv/finder";
+import { ensureContrast, parseColor } from "./colors";
 import {
 	PANEL_STRIP_PX,
 	type EditorMessage,
@@ -64,17 +65,29 @@ async function saveSettings(el: Editable, settings: ElementSettings) {
 	}
 }
 
+/// fields are often transparent (e.g. google's search box); walk up to
+/// the first ancestor that actually paints a background
+function resolveBackground(el: Element): string {
+	for (
+		let node: Element | null = el;
+		node !== null;
+		node = node.parentElement
+	) {
+		const bg = getComputedStyle(node).backgroundColor;
+		const parsed = parseColor(bg);
+		if (parsed !== null && parsed.a >= 0.5) return bg;
+	}
+	return "rgb(255, 255, 255)";
+}
+
 function mimicStyles(el: Editable): MimicStyles {
 	const cs = getComputedStyle(el);
+	const adjusted = ensureContrast(cs.color, resolveBackground(el));
 	return {
 		fontFamily: cs.fontFamily,
 		fontSize: cs.fontSize,
 		lineHeight: cs.lineHeight,
-		color: cs.color,
-		backgroundColor:
-			cs.backgroundColor === "rgba(0, 0, 0, 0)"
-				? "#ffffff"
-				: cs.backgroundColor,
+		...adjusted,
 	};
 }
 
@@ -258,6 +271,58 @@ function openForFocused() {
 browser.runtime.onMessage.addListener((msg: { type?: string }) => {
 	if (msg.type === "broetchen-open") openForFocused();
 });
+
+/// a content-script shortcut on top of the commands API: firefox caps
+/// command shortcuts at two modifiers, so hyper-style keys (e.g. a
+/// raycast super key) only work matched here; configured via the
+/// extension's options page
+interface CustomShortcut {
+	code: string;
+	meta: boolean;
+	ctrl: boolean;
+	alt: boolean;
+	shift: boolean;
+}
+
+let customShortcut: CustomShortcut | null = null;
+
+async function loadShortcut() {
+	try {
+		const stored = await browser.storage.local.get("broetchen:shortcut");
+		customShortcut =
+			(stored["broetchen:shortcut"] as CustomShortcut | undefined) ?? null;
+	} catch {
+		customShortcut = null;
+	}
+}
+void loadShortcut();
+browser.storage.onChanged.addListener((changes, area) => {
+	if (area === "local" && "broetchen:shortcut" in changes) {
+		customShortcut =
+			(changes["broetchen:shortcut"].newValue as CustomShortcut | undefined) ??
+			null;
+	}
+});
+
+window.addEventListener(
+	"keydown",
+	(event) => {
+		const s = customShortcut;
+		if (s === null) return;
+		if (
+			event.code === s.code &&
+			event.metaKey === s.meta &&
+			event.ctrlKey === s.ctrl &&
+			event.altKey === s.alt &&
+			event.shiftKey === s.shift
+		) {
+			event.preventDefault();
+			event.stopPropagation();
+			openForFocused();
+		}
+	},
+	true,
+);
 
 // clicking the page outside the editor puts it away (state is kept)
 document.addEventListener(

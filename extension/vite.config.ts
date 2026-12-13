@@ -40,7 +40,7 @@ export default defineConfig({
 		target: "esnext",
 		outDir: "dist",
 		rollupOptions: {
-			input: here("editor.html"),
+			input: [here("editor.html"), here("options.html")],
 		},
 	},
 });

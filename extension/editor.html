@@ -26,15 +26,26 @@
 				overflow: auto;
 			}
 			/* the command line lives in the reserved strip outside the
-			   textarea's box, pinned to the iframe edge */
+			   textarea's box, pinned to the iframe edge; invisible unless a
+			   prompt or message is showing */
 			.cm-panels {
 				position: fixed !important;
 				left: 0;
 				right: 0;
 				border: none !important;
+				background: transparent !important;
+				color: var(--text, inherit) !important;
 			}
+			.cm-hx-command-panel.cm-panel-open {
+				background: var(--back, #ffffff);
+				border-radius: 3px;
+				padding: 2px 6px;
+			}
+			/* the mode/position bar is unnecessary information (the cursor
+			   colors already signal the mode); important beats the helix
+			   theme's scoped display: flex */
 			.cm-hx-status-panel {
-				display: none;
+				display: none !important;
 			}
 		</style>
 	</head>

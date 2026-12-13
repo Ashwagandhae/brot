@@ -21,12 +21,21 @@ in manifest.json, `npm run package`, then about:addons → gear →
 Install Add-on From File → `broetchen.xpi`. A permanent install is a
 copy — repeat this to pick up code changes.
 
+For development, `npm run dev:zen` (or `dev:firefox`) launches the
+browser via web-ext with the extension loaded from dist/ in a
+throwaway profile and auto-reloads it whenever dist/ changes — run
+`npm run build` in another terminal to push an update live.
+
 ## Use
 
 - Focus a text field, press **Ctrl+Period** (configurable under
   about:addons → gear → Manage Extension Shortcuts). The broetchen
   editor opens over the field, mimicking its font and colors, seeded
-  with its text. All broetchen-helix keybinds work.
+  with its text. All broetchen-helix keybinds work. Firefox's shortcut
+  manager caps combos at two modifiers — for hyper/super keys (e.g. a
+  Raycast hyper key) set the extra shortcut on the extension's options
+  page (about:addons → broetchen → Preferences), which accepts any
+  combination.
 - **cmd+enter** (insert or normal mode), `:w` or `:wq` submit the
   output back into the field. `:q` closes without submitting. Clicking
   the page outside puts the editor away without losing state.
@@ -53,6 +62,11 @@ copy — repeat this to pick up code changes.
   source with a bubble notice.
 - Single-line inputs reject newlines; Enter does nothing in insert
   mode there.
+- Transparent fields inherit the first painted ancestor background,
+  and illegible text/background pairs (contrast below 3:1) are
+  adjusted toward a dark theme.
+- No mode/position bar — cursor colors signal the mode; only the
+  command line appears, in the mimicked colors, when in use.
 
 ## Architecture
 
