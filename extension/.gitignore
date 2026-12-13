@@ -1,3 +1,4 @@
 dist
 node_modules
 broetchen.xpi
+*.xpi
