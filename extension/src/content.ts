@@ -121,12 +121,22 @@ function showBubble(text: string, nearRect: DOMRect) {
 			transition: opacity 0.25s; box-shadow: 0 2px 10px rgba(0,0,0,0.35);`;
 		document.documentElement.appendChild(bubbleEl);
 	}
-	// top corner by default; bottom corner when the editor covers the top
-	const coversTop = nearRect.top < 80 && nearRect.right > innerWidth - 360;
-	bubbleEl.style.top = coversTop ? "" : "12px";
-	bubbleEl.style.bottom = coversTop ? "12px" : "";
-	bubbleEl.style.right = "12px";
+	// measure first, then anchor above the editor's top right; when that
+	// would leave the screen, overlap the editor's top right instead
 	bubbleEl.textContent = text;
+	bubbleEl.style.top = "-9999px";
+	bubbleEl.style.left = "0px";
+	const box = bubbleEl.getBoundingClientRect();
+	const left = Math.min(
+		Math.max(nearRect.right - box.width, 4),
+		innerWidth - box.width - 4,
+	);
+	let top = nearRect.top - box.height - 8;
+	if (top < 4) {
+		top = Math.max(4, Math.min(nearRect.top + 8, innerHeight - box.height - 4));
+	}
+	bubbleEl.style.left = `${left}px`;
+	bubbleEl.style.top = `${top}px`;
 	bubbleEl.style.opacity = "1";
 	clearTimeout(bubbleTimer);
 	bubbleTimer = window.setTimeout(() => {

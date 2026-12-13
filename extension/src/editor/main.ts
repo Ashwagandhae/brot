@@ -8,7 +8,6 @@ import { EditorView, keymap } from "@codemirror/view";
 import {
 	commands,
 	helix,
-	helixModeColors,
 	helixSelectionLayers,
 	type HelixBinding,
 	type HelixModeColors,
@@ -54,7 +53,6 @@ const OUTPUT_LABELS: Record<OutputMode, string> = {
 };
 
 let view: EditorView | null = null;
-let currentStyles: MimicStyles | null = null;
 let inputMode: InputMode = "raw";
 let outputMode: OutputMode = "text";
 let singleLine = false;
@@ -94,13 +92,6 @@ function richExtensions(withPreview: boolean): Extension {
 				return previewer;
 			}),
 		);
-	}
-	// the typst theme sets its own fonts, colors, --hx-* vars and a 0.9x
-	// font size; later-registered copies of the mimic and mode-color
-	// themes win the css order and keep the field-adapted look
-	if (currentStyles !== null) {
-		exts.push(mimicTheme(currentStyles));
-		exts.push(helixModeColors(adaptiveModeColors(currentStyles)));
 	}
 	return exts;
 }
@@ -245,6 +236,15 @@ const stripNewlines = EditorState.transactionFilter.of((tr) => {
 	return [];
 });
 
+/// undo brot's note-page layout so rich mode fills the field exactly
+/// like raw mode: no max width/centering, codemirror's default content
+/// and line padding
+const richLayoutReset = EditorView.theme({
+	"&": { maxWidth: "none", margin: "0" },
+	".cm-content": { padding: "4px 0" },
+	".cm-line": { padding: "0 2px 0 6px" },
+});
+
 /// helix cursor/selection colors adapted to the field: the hue stays
 /// birne's one-dark blues/golds, selections are alpha-based so they
 /// blend with any background (over one-dark they composite to exactly
@@ -317,7 +317,6 @@ function mimicTheme(styles: MimicStyles): Extension {
 function createEditor(init: Extract<HostMessage, { type: "broetchen-init" }>) {
 	if (init.daemonUrl !== undefined) setDaemonUrl(init.daemonUrl);
 	document.documentElement.style.colorScheme = init.styles.colorScheme;
-	currentStyles = init.styles;
 	inputMode = init.settings.inputMode;
 	outputMode = init.settings.outputMode;
 	singleLine = init.singleLine;
@@ -354,7 +353,11 @@ function createEditor(init: Extract<HostMessage, { type: "broetchen-init" }>) {
 		doc: init.text,
 		parent: editorEl,
 		extensions: [
+			// style-mod gives earliest-mounted modules priority, so these
+			// base-mounted themes beat everything the rich compartment
+			// mounts later (the typst theme's fonts, sizes, layout, --hx-*)
 			mimicTheme(init.styles),
+			richLayoutReset,
 			EditorView.lineWrapping,
 			...(singleLine ? [stripNewlines] : []),
 			helix({

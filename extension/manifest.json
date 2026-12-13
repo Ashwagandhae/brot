@@ -1,7 +1,7 @@
 {
 	"manifest_version": 2,
 	"name": "broetchen",
-	"version": "0.2.3",
+	"version": "0.2.4",
 	"description": "Edit any textarea with the broetchen helix/typst editor",
 	"browser_specific_settings": {
 		"gecko": { "id": "broetchen@brot.local", "strict_min_version": "115.0" }
