@@ -56,6 +56,9 @@ export type EditorMessage =
 			close: boolean;
 	  }
 	| { type: "broetchen-close" }
+	/// sent whenever input/output mode changes, so settings persist
+	/// even without a submit
+	| { type: "broetchen-settings"; settings: ElementSettings }
 	| {
 			type: "broetchen-layout";
 			layout:

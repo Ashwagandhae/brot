@@ -115,18 +115,19 @@ function fieldText(el: Editable): string {
 /// identifies "the discord message box" rather than one dom node
 function stableToken(el: Element): string {
 	const parts: string[] = [el.tagName.toLowerCase()];
+	// durable semantics only: classes churn with framework state
+	// (github flips wrapper classes between focus states, breaking
+	// save/load key equality), so they stay out entirely
 	for (const attr of ["role", "name", "type", "data-testid", "data-slate-editor", "contenteditable"]) {
 		const v = el.getAttribute(attr);
 		if (v !== null) parts.push(`${attr}=${v}`);
 	}
+	const placeholder = el.getAttribute("placeholder");
+	if (placeholder !== null) {
+		parts.push(`ph=${placeholder.toLowerCase().replace(/[\d#@].*$/, "").trim()}`);
+	}
 	const id = el.id;
 	if (id && !/\d|^:|^radix/.test(id)) parts.push(`#${id}`);
-	const classes = [...el.classList]
-		.map((c) => c.replace(/[_-][a-zA-Z0-9]{5,}$/, ""))
-		.filter((c) => c !== "" && !/\d{3,}/.test(c) && !/^[a-f0-9]{6,}$/i.test(c))
-		.slice(0, 4)
-		.sort();
-	parts.push(...classes.map((c) => `.${c}`));
 	return parts.join("|");
 }
 
@@ -249,30 +250,88 @@ function writeBack(el: Editable, text: string, html?: string) {
 	// execCommand for plain contenteditables, raw dom as a last resort
 	el.focus();
 	document.execCommand("selectAll");
-	if (text !== "") {
-		const dt = new DataTransfer();
-		dt.setData("text/plain", text);
-		if (html !== undefined) dt.setData("text/html", html);
-		const ev = new ClipboardEvent("paste", { bubbles: true, cancelable: true });
-		try {
-			if (ev.clipboardData !== dt) {
-				Object.defineProperty(ev, "clipboardData", { value: dt });
-			}
-		} catch {
-			// constructor already carried the payload
+	const fallback = () => {
+		document.execCommand("selectAll");
+		const ok =
+			text === ""
+				? document.execCommand("delete")
+				: html !== undefined
+					? document.execCommand("insertHTML", false, html)
+					: document.execCommand("insertText", false, text);
+		if (!ok) {
+			el.textContent = text;
+			el.dispatchEvent(new InputEvent("input", { bubbles: true, data: text }));
 		}
-		el.dispatchEvent(ev);
-		if (ev.defaultPrevented) return;
+	};
+	if (text === "") {
+		fallback();
+		return;
 	}
-	const ok =
-		text === ""
-			? document.execCommand("delete")
-			: html !== undefined
-				? document.execCommand("insertHTML", false, html)
-				: document.execCommand("insertText", false, text);
-	if (!ok) {
-		el.textContent = text;
-		el.dispatchEvent(new InputEvent("input", { bubbles: true, data: text }));
+	const dt = new DataTransfer();
+	dt.setData("text/plain", text);
+	if (html !== undefined) dt.setData("text/html", html);
+	// the payload must ride the CONSTRUCTOR (a native slot): in a real
+	// extension the content script is an isolated world, and an expando
+	// clipboardData is invisible to the page through the xray boundary —
+	// slate saw null, preventDefaulted anyway, and nothing was pasted
+	const ev = new ClipboardEvent("paste", {
+		bubbles: true,
+		cancelable: true,
+		clipboardData: dt,
+	});
+	if (ev.clipboardData === null) {
+		try {
+			Object.defineProperty(ev, "clipboardData", { value: dt });
+		} catch {
+			// neither path carried data; the fallback below handles it
+		}
+	}
+	// frameworks sync the dom selection into their model ASYNC (via
+	// selectionchange); pasting synchronously after selectAll makes
+	// them paste at a stale collapsed selection — append instead of
+	// replace (seen on chrome+slate). Give the sync a beat.
+	setTimeout(() => dispatchPaste(), 30);
+	function dispatchPaste() {
+	const before = fieldText(el);
+	// success means the content changed AND didn't just get emptied: a
+	// consumer that reads a protected (empty) DataTransfer may replace
+	// the selection with nothing — firefox protects synthetic payloads
+	// from page handlers, so that's a real failure mode
+	const landed = () =>
+		fieldText(el) !== before && fieldText(el).trim().length > 0;
+	// stage 2: a beforeinput insertFromPaste whose DataTransfer rides a
+	// NATIVE slot — visible through firefox's xray boundary where the
+	// paste event's payload is not (gecko ignores clipboardData in the
+	// ClipboardEvent constructor); slate/lexical/prosemirror all
+	// consume this event
+	const beforeInputStage = () => {
+		const dt2 = new DataTransfer();
+		dt2.setData("text/plain", text);
+		if (html !== undefined) dt2.setData("text/html", html);
+		document.execCommand("selectAll");
+		const init: InputEventInit & { dataTransfer: DataTransfer } = {
+			bubbles: true,
+			cancelable: true,
+			inputType: "insertFromPaste",
+			data: text,
+			dataTransfer: dt2,
+		};
+		el.dispatchEvent(new InputEvent("beforeinput", init));
+		setTimeout(() => {
+			if (!landed()) fallback();
+		}, 80);
+	};
+	el.dispatchEvent(ev);
+	if (!ev.defaultPrevented) {
+		fallback();
+		return;
+	}
+	// defaultPrevented is no proof the editor received the data (a
+	// handler that read null still prevents default); editors may
+	// transform what they insert, so success is "the content changed"
+	setTimeout(() => {
+		if (!landed()) beforeInputStage();
+	}, 80);
 	}
 }
 
@@ -419,17 +478,37 @@ class Overlay {
 				break;
 			}
 			case "broetchen-submit": {
-				writeBack(this.target(), msg.text, msg.html);
+				const dest = this.target();
+				// writing into a contenteditable needs focusability
+				if (dest instanceof HTMLElement) dest.inert = false;
+				writeBack(dest, msg.text, msg.html);
 				void saveSettings(this.el, msg.settings);
 				if (msg.close) {
 					this.hide();
 				} else if (activeOverlay === this) {
+					// re-arm after the write (and its verify fallback) settle
+					setTimeout(() => {
+						if (
+							this.visible &&
+							activeOverlay === this &&
+							dest instanceof HTMLElement
+						) {
+							dest.inert = true;
+							this.iframe.focus();
+							this.iframe.contentWindow?.focus();
+							this.post({ type: "broetchen-focus" });
+						}
+					}, 300);
 					// submit-and-keep-editing: the write-back may have moved
 					// focus (contenteditable); reclaim it
 					this.iframe.focus();
 					this.iframe.contentWindow?.focus();
 					this.post({ type: "broetchen-focus" });
 				}
+				break;
+			}
+			case "broetchen-settings": {
+				void saveSettings(this.el, msg.settings);
 				break;
 			}
 			case "broetchen-close": {
@@ -656,6 +735,11 @@ class Overlay {
 	private show() {
 		if (!this.visible) return;
 		this.iframe.style.display = "block";
+		// the field itself goes inert: pages that reclaim composer focus
+		// in rAF/interval loops (discord-style) can't focus an inert
+		// element, so the war never starts. Lifted for write-backs and
+		// on hide.
+		if (this.el instanceof HTMLElement) this.el.inert = true;
 		this.installFocusGuard();
 		this.reposition();
 		// focusing into a display: none iframe is a no-op, so the editor's
@@ -700,6 +784,7 @@ class Overlay {
 	}
 
 	hide() {
+		if (this.el instanceof HTMLElement) this.el.inert = false;
 		this.removeFocusGuard();
 		this.layout = null;
 		this.visible = false;

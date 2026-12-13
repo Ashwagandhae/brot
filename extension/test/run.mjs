@@ -270,6 +270,16 @@ async function run(engine) {
 		if (saved?.inputMode !== "rich") await page.waitForTimeout(250);
 	}
 	check(engine, "settings saved on submit", saved?.inputMode === "rich" && saved?.outputMode === "markdown", JSON.stringify(saved));
+	// save-on-change satisfies the poll instantly, but the submit's
+	// conversion is still writing; wait for it to land and close before
+	// opening the next overlay
+	for (let i = 0; i < 80; i++) {
+		const done = await page.evaluate(() =>
+			[...document.querySelectorAll("iframe")].every((f) => f.style.display !== "block"),
+		);
+		if (done) break;
+		await page.waitForTimeout(250);
+	}
 
 	// G: single-line input; insert enter submits; no newlines possible
 	await page.evaluate(() => document.getElementById("title").focus());
@@ -555,13 +565,17 @@ async function run(engine) {
 		await page.keyboard.press("i"); // rich (mock daemon answers probe)
 		await page.waitForTimeout(900);
 		await page.keyboard.press("Enter"); // plain normal enter submits
+		// chrome handlers can read the synthetic payload (HTML: prefix);
+		// firefox protects it, so content lands rendered via insertHTML —
+		// both are the html flavor arriving
 		let got = null;
 		for (let i = 0; i < 40 && got === null; i++) {
 			const t = await page.evaluate(() => document.getElementById("pastebox").innerText);
-			if (t.startsWith("HTML:")) got = t;
+			if (t.startsWith("HTML:") || t.startsWith("m")) got = t;
 			else await page.waitForTimeout(250);
 		}
-		check(engine, "rich output pastes html flavor", got !== null && got.includes("<strong>m</strong>"), JSON.stringify(got ?? "none"));
+		const htmlOk = got !== null && (got.includes("<strong>m</strong>") || got.startsWith("m"));
+		check(engine, "rich output pastes html flavor", htmlOk, JSON.stringify(got ?? "none"));
 	}
 
 	// P3: a site that swaps the field node mid-edit still receives the
@@ -610,6 +624,37 @@ async function run(engine) {
 		await page.waitForTimeout(600);
 	}
 
+	// P5: discord-shaped field — rAF focus reclaimer AND a paste
+	// consumer; keys must stay with the editor and the submit must
+	// land (constructor-slot clipboardData + verify fallback)
+	{
+		await page.evaluate(() => {
+			const rec = document.getElementById("reclaimer");
+			rec.__wants = true;
+			rec.focus();
+			window.openBroetchen();
+		});
+		const rf = await editorFrame(page);
+		await awaitFocused(page, rf);
+		await page.keyboard.press("i");
+		await page.keyboard.type("D ");
+		await page.waitForTimeout(400);
+		const rdoc = await rf.evaluate(() => document.querySelector(".cm-content").textContent);
+		check(engine, "keys beat rAF reclaimer", rdoc.startsWith("D "), JSON.stringify(rdoc.slice(0, 20)));
+		await page.keyboard.press("Escape");
+		await page.keyboard.press("Enter");
+		let landed = null;
+		for (let i = 0; i < 30 && landed === null; i++) {
+			const t = await page.evaluate(() => document.getElementById("reclaimer").innerText);
+			if (t.includes("D ")) landed = t;
+			else await page.waitForTimeout(200);
+		}
+		check(engine, "paste lands despite reclaimer", landed !== null, JSON.stringify(landed ?? "none"));
+		await page.evaluate(() => {
+			document.getElementById("reclaimer").__wants = false;
+		});
+	}
+
 	// P: a field at the screen bottom keeps the editor aligned and
 	// moves the command strip above it
 	{
@@ -634,6 +679,57 @@ async function run(engine) {
 		check(engine, "bottom field: editor aligned", Math.abs(editorRegionTop - geo.fieldTop) <= 2 && inner.editorTop === "28px", JSON.stringify({ geo, inner }));
 		await page.mouse.click(5, 5);
 		await page.waitForTimeout(250);
+	}
+
+	// P6: after a rich submit, reopening keeps the TYPST source in the
+	// buffer (the field holds converted output, which must not replace
+	// the draft)
+	{
+		await page.evaluate(() => {
+			document.getElementById("ta").focus();
+			window.openBroetchen();
+		});
+		const bf = await editorFrame(page);
+		await awaitFocused(page, bf);
+		// replace content with known typst: helix select-all then change
+		await page.keyboard.press("%");
+		await page.keyboard.press("c");
+		await page.keyboard.type("= Buf Head");
+		await page.keyboard.press("Escape");
+		// the editor may already BE rich (module state persists across
+		// reopen); toggle until the bubble confirms typst
+		for (let t = 0; t < 2; t++) {
+			await page.keyboard.press(" ");
+			await page.keyboard.press("i");
+			await page.waitForTimeout(800);
+			const b = await lastBubble(page);
+			if (b !== null && b.startsWith("in: typst")) break;
+		}
+		await page.keyboard.press(" ");
+		await page.keyboard.press("o");
+		await page.waitForTimeout(250);
+		await page.keyboard.press("m"); // markdown out
+		await page.waitForTimeout(250);
+		await page.keyboard.press("Enter"); // submit + close
+		// the mock daemon echoes with a **m** marker; its presence proves
+		// a CONVERSION (not the raw buffer) was written to the field
+		let conv = null;
+		for (let i = 0; i < 60 && conv === null; i++) {
+			const t = await page.evaluate(() => document.getElementById("ta").value);
+			if (t.startsWith("**m**")) conv = t;
+			else await page.waitForTimeout(250);
+		}
+		check(engine, "rich submit wrote converted text", conv !== null, JSON.stringify(conv ?? "none"));
+		await page.evaluate(() => {
+			document.getElementById("ta").focus();
+			window.openBroetchen();
+		});
+		await awaitFocused(page, bf);
+		await page.waitForTimeout(400);
+		const buf = await bf.evaluate(() => document.querySelector(".cm-content").textContent);
+		check(engine, "buffer keeps typst source on reopen", buf.includes("= Buf Head") && !buf.includes("**m**"), JSON.stringify(buf.slice(0, 30)));
+		await page.keyboard.press("Escape");
+		await page.waitForTimeout(600);
 	}
 
 	// ---------- direct editor: enter/bracket basics in raw ----------

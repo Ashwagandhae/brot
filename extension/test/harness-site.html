@@ -90,6 +90,35 @@
 			const trap = document.getElementById("trapbox");
 			trap.addEventListener("blur", () => setTimeout(() => trap.focus(), 0));
 		</script>
+		<!-- discord-shaped: rAF focus reclaimer + paste handler that
+		     preventDefaults even when it reads no data -->
+		<div class="wrapper">
+			<div id="reclaimer" role="textbox" contenteditable="true" style="outline: none">reclaim draft</div>
+		</div>
+		<script>
+			const rec = document.getElementById("reclaimer");
+			(function reclaimLoop() {
+				// dormant until its test section arms it
+				if (rec.__wants === true && document.activeElement !== rec) {
+					try { rec.focus(); } catch {}
+				}
+				requestAnimationFrame(reclaimLoop);
+			})();
+			rec.addEventListener("paste", (e) => {
+				// simulates discord-in-firefox: the handler sees no data
+				// through the xray boundary but still consumes the event
+				e.preventDefault();
+			});
+			rec.addEventListener("beforeinput", (e) => {
+				if (e.inputType !== "insertFromPaste") return;
+				e.preventDefault();
+				const t = e.dataTransfer ? e.dataTransfer.getData("text/plain") : "";
+				if (t === "") return;
+				const sel = window.getSelection();
+				if (sel && sel.rangeCount > 0 && !sel.getRangeAt(0).collapsed) rec.textContent = t;
+				else rec.textContent += t;
+			});
+		</script>
 		<!-- bottom-of-screen message box (discord/groupme shape) -->
 		<input
 			id="bottombox"

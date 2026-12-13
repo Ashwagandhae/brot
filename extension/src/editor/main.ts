@@ -75,6 +75,9 @@ let singleLine = false;
 let daemonUp: boolean | null = null;
 let previewer: DaemonPreviewer | null = null;
 let lastSubmitted: string | null = null;
+/// the converted text actually written to the field; while the field
+/// still matches it, the buffer keeps the typst source on reopen
+let lastWritten: string | null = null;
 
 const richCompartment = new Compartment();
 const chooserCompartment = new Compartment();
@@ -90,6 +93,10 @@ function hideBubble() {
 
 function settings(): ElementSettings {
 	return { inputMode, outputMode };
+}
+
+function announceSettings() {
+	send({ type: "broetchen-settings", settings: settings() });
 }
 
 /// rich text extensions; previews only when the daemon answered the probe
@@ -125,6 +132,7 @@ async function setInputMode(mode: InputMode) {
 		outputMode = "text";
 		view.dispatch({ effects: richCompartment.reconfigure([]) });
 		bubble("in: raw");
+		announceSettings();
 	} else {
 		// probe afresh on every switch: the daemon may have been started
 		// (or stopped) since the last time this editor looked
@@ -134,12 +142,14 @@ async function setInputMode(mode: InputMode) {
 			effects: richCompartment.reconfigure(richExtensions(daemonUp)),
 		});
 		bubble(daemonUp ? "in: typst" : "in: typst (no daemon)");
+		announceSettings();
 	}
 }
 
 function setOutputMode(mode: OutputMode) {
 	outputMode = mode;
 	bubble(`out: ${OUTPUT_LABELS[mode]}`);
+	announceSettings();
 }
 
 /// `space o` chooser: capture exactly one key for the output mode
@@ -255,6 +265,7 @@ async function submit(close = true) {
 	try {
 		const out = await outputText();
 		lastSubmitted = view.state.doc.toString();
+		lastWritten = out.text;
 		send({
 			type: "broetchen-submit",
 			text: out.text,
@@ -735,7 +746,11 @@ function handleHostMessage(msg: HostMessage) {
 		const current = view.state.doc.toString();
 		// seed the buffer with the page's text; the un-checkpointed replace
 		// means an immediate undo steps back through past submissions
-		if (msg.text !== current && msg.text !== lastSubmitted) {
+		if (
+			msg.text !== current &&
+			msg.text !== lastSubmitted &&
+			msg.text !== lastWritten
+		) {
 			view.dispatch({
 				changes: { from: 0, to: current.length, insert: msg.text },
 			});
