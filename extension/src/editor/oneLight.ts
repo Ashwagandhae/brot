@@ -50,3 +50,42 @@ export const oneLightHighlightStyle = HighlightStyle.define([
 	{ tag: [t.processingInstruction, t.string, t.inserted], color: "#50a14f" },
 	{ tag: t.invalid, color: "#000000" },
 ]);
+
+/// code-like tags render in the mono font; prose, headings and raw
+/// markup stay in the page font (the editor's strut font)
+export const codeMonoFonts = HighlightStyle.define([
+	{
+		tag: [
+			t.keyword,
+			t.operator,
+			t.operatorKeyword,
+			t.controlKeyword,
+			t.string,
+			t.number,
+			t.bool,
+			t.atom,
+			t.name,
+			t.variableName,
+			t.propertyName,
+			t.typeName,
+			t.className,
+			t.labelName,
+			t.macroName,
+			t.function(t.variableName),
+			t.comment,
+			t.meta,
+			t.regexp,
+			t.escape,
+			t.punctuation,
+			t.bracket,
+			t.annotation,
+			t.modifier,
+			t.self,
+			t.namespace,
+			t.special(t.string),
+			t.special(t.variableName),
+		],
+		fontFamily: "var(--font-mono)",
+		fontSize: "var(--font-size-mono)",
+	},
+]);

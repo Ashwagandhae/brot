@@ -588,6 +588,28 @@ async function run(engine) {
 		await page.waitForTimeout(250);
 	}
 
+	// P4: line-height normal fields keep raw/rich geometry identical
+	{
+		await page.evaluate(() => {
+			document.getElementById("lhnormal").focus();
+			window.openBroetchen();
+		});
+		const lf = await editorFrame(page);
+		await awaitFocused(page, lf);
+		const lbox = () => lf.evaluate(() => {
+			const r = document.querySelector(".cm-line").getBoundingClientRect();
+			return { y: Math.round(r.y * 10) / 10, h: Math.round(r.height * 10) / 10 };
+		});
+		const rawL = await lbox();
+		await page.keyboard.press(" ");
+		await page.keyboard.press("i");
+		await page.waitForTimeout(1500);
+		const richL = await lbox();
+		check(engine, "lh-normal raw/rich parity", Math.abs(rawL.h - richL.h) <= 1 && Math.abs(rawL.y - richL.y) <= 1, JSON.stringify({ rawL, richL }));
+		await page.keyboard.press("Escape");
+		await page.waitForTimeout(600);
+	}
+
 	// P: a field at the screen bottom keeps the editor aligned and
 	// moves the command strip above it
 	{

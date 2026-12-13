@@ -194,14 +194,31 @@ function resolveBackground(el: Element): string {
 	return `rgb(${Math.round(result.r)}, ${Math.round(result.g)}, ${Math.round(result.b)})`;
 }
 
+/// "line-height: normal" is font-dependent (google sans: 1.33x); the
+/// editor needs a concrete ratio or raw/rich modes drift apart —
+/// measure the real line box when the computed value is "normal"
+function resolveLineHeight(source: Element, cs: CSSStyleDeclaration): string {
+	if (cs.lineHeight !== "normal") return cs.lineHeight;
+	const probe = document.createElement("div");
+	probe.textContent = "Mg";
+	probe.style.cssText = `position: absolute; visibility: hidden;
+		font: ${cs.font || `${cs.fontSize} ${cs.fontFamily}`};
+		line-height: normal; padding: 0; border: 0; white-space: nowrap;`;
+	(source.parentElement ?? document.body).appendChild(probe);
+	const h = probe.getBoundingClientRect().height;
+	probe.remove();
+	return h > 0 ? `${h}px` : cs.lineHeight;
+}
+
 function mimicStyles(el: Editable): MimicStyles {
-	const cs = getComputedStyle(styleSource(el));
+	const source = styleSource(el);
+	const cs = getComputedStyle(source);
 	const adjusted = ensureContrast(cs.color, resolveBackground(el));
 	const back = parseColor(adjusted.backgroundColor);
 	return {
 		fontFamily: cs.fontFamily,
 		fontSize: cs.fontSize,
-		lineHeight: cs.lineHeight,
+		lineHeight: resolveLineHeight(source, cs),
 		fontWeight: cs.fontWeight,
 		fontStyle: cs.fontStyle,
 		colorScheme: back !== null && luminance(back) < 0.5 ? "dark" : "light",

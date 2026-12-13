@@ -47,7 +47,7 @@ import {
 } from "../protocol";
 import { luminance, parseColor } from "../colors";
 import { DaemonPreviewer, probeDaemon, setDaemonUrl } from "./daemonPreviewer";
-import { oneLightHighlightStyle } from "./oneLight";
+import { codeMonoFonts, oneLightHighlightStyle } from "./oneLight";
 
 /// all traffic rides the private port the host transfers in; until it
 /// arrives, outgoing messages queue
@@ -77,7 +77,6 @@ let previewer: DaemonPreviewer | null = null;
 let lastSubmitted: string | null = null;
 
 const richCompartment = new Compartment();
-const contentFontCompartment = new Compartment();
 const chooserCompartment = new Compartment();
 
 function bubble(text: string, sticky = false) {
@@ -124,14 +123,7 @@ async function setInputMode(mode: InputMode) {
 	if (mode === "raw") {
 		previewer = null;
 		outputMode = "text";
-		view.dispatch({
-			effects: [
-				richCompartment.reconfigure([]),
-				contentFontCompartment.reconfigure(
-					currentStyles !== null ? rawContentFont(currentStyles) : [],
-				),
-			],
-		});
+		view.dispatch({ effects: richCompartment.reconfigure([]) });
 		bubble("in: raw");
 	} else {
 		// probe afresh on every switch: the daemon may have been started
@@ -139,10 +131,7 @@ async function setInputMode(mode: InputMode) {
 		daemonUp = await probeDaemon();
 		outputMode = "rich";
 		view.dispatch({
-			effects: [
-				richCompartment.reconfigure(richExtensions(daemonUp)),
-				contentFontCompartment.reconfigure([]),
-			],
+			effects: richCompartment.reconfigure(richExtensions(daemonUp)),
 		});
 		bubble(daemonUp ? "in: typst" : "in: typst (no daemon)");
 	}
@@ -522,6 +511,11 @@ function mimicTheme(styles: MimicStyles): Extension {
 			"--back": styles.backgroundColor,
 		},
 		".cm-content": {
+			// the field font is the strut in BOTH modes: a mono strut
+			// under prop spans unions baselines into a taller line box,
+			// which showed as a 3px drift on google translate
+			fontFamily: styles.fontFamily,
+			fontSize: styles.fontSize,
 			caretColor: styles.color,
 			// unitless ratio keeps line boxes identical across raw/rich
 			// (no layout shift on space i) while headings still scale
@@ -633,7 +627,6 @@ function createEditor(init: Extract<HostMessage, { type: "broetchen-init" }>) {
 			bracketMatching(),
 			closeBrackets(),
 			mimicTheme(init.styles),
-			contentFontCompartment.of(rawContentFont(init.styles)),
 			richLayoutReset,
 			// exactly brot's highlighting: the scheme palette colors
 			// code-like tokens and tagHighlight then neutralizes
@@ -647,6 +640,9 @@ function createEditor(init: Extract<HostMessage, { type: "broetchen-init" }>) {
 					: oneLightHighlightStyle,
 			),
 			syntaxHighlighting(tagHighlight),
+			// code-like tokens opt INTO mono now that the base strut is
+			// the field font
+			syntaxHighlighting(codeMonoFonts),
 			EditorView.lineWrapping,
 			...(singleLine ? [stripNewlines] : []),
 			helix({
