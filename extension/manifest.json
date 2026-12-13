@@ -1,0 +1,31 @@
+{
+	"manifest_version": 2,
+	"name": "broetchen",
+	"version": "0.1.0",
+	"description": "Edit any textarea with the broetchen helix/typst editor",
+	"browser_specific_settings": {
+		"gecko": { "id": "broetchen@brot.local", "strict_min_version": "115.0" }
+	},
+	"permissions": [
+		"storage",
+		"http://localhost/*",
+		"http://127.0.0.1/*",
+		"<all_urls>"
+	],
+	"background": { "scripts": ["background.js"], "persistent": false },
+	"content_scripts": [
+		{
+			"matches": ["<all_urls>"],
+			"js": ["content.js"],
+			"run_at": "document_idle"
+		}
+	],
+	"web_accessible_resources": ["editor.html", "assets/*"],
+	"commands": {
+		"open-editor": {
+			"suggested_key": { "default": "Ctrl+Period" },
+			"description": "Edit the focused text field with broetchen"
+		}
+	},
+	"content_security_policy": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'"
+}

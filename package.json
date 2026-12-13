@@ -67,6 +67,7 @@
     "vite-plugin-wasm": "^3.6.0"
   },
   "workspaces": [
-    "packages/*"
+    "packages/*",
+    "extension"
   ]
 }

@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="UTF-8" />
+		<title>broetchen editor</title>
+		<style>
+			html,
+			body {
+				margin: 0;
+				height: 100%;
+				background: transparent;
+				overflow: hidden;
+			}
+			#editor {
+				position: absolute;
+				left: 0;
+				right: 0;
+				/* top/bottom set by main.ts depending on the panel edge */
+			}
+			#editor .cm-editor {
+				height: 100%;
+				border-radius: 3px;
+				outline: 1px solid var(--hx-cursor, #7489cf);
+			}
+			#editor .cm-scroller {
+				overflow: auto;
+			}
+			/* the command line lives in the reserved strip outside the
+			   textarea's box, pinned to the iframe edge */
+			.cm-panels {
+				position: fixed !important;
+				left: 0;
+				right: 0;
+				border: none !important;
+			}
+			.cm-hx-status-panel {
+				display: none;
+			}
+		</style>
+	</head>
+	<body>
+		<div id="editor"></div>
+		<script type="module" src="/src/editor/main.ts"></script>
+	</body>
+</html>

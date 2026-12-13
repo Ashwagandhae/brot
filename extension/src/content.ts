@@ -1,0 +1,269 @@
+import { finder } from "@medv/finder";
+import {
+	PANEL_STRIP_PX,
+	type EditorMessage,
+	type ElementSettings,
+	type HostMessage,
+	type MimicStyles,
+} from "./protocol";
+
+type Editable = HTMLTextAreaElement | HTMLInputElement;
+
+const EDITOR_URL = browser.runtime.getURL("editor.html");
+const EDITOR_ORIGIN = new URL(EDITOR_URL).origin;
+const Z_INDEX = "2147483646";
+
+const DEFAULT_SETTINGS: ElementSettings = {
+	inputMode: "raw",
+	outputMode: "text",
+};
+
+function isEditable(el: Element | null): el is Editable {
+	if (el instanceof HTMLTextAreaElement) return !el.readOnly && !el.disabled;
+	if (el instanceof HTMLInputElement) {
+		return (
+			(el.type === "text" || el.type === "") && !el.readOnly && !el.disabled
+		);
+	}
+	return false;
+}
+
+/// zapper-style stable key for "the same part of the UI" across reloads
+function settingsKey(el: Editable): string | null {
+	try {
+		const selector = finder(el, {
+			root: document.body,
+			timeoutMs: 300,
+		});
+		return `broetchen:${location.origin}:${selector}`;
+	} catch {
+		const name = el.getAttribute("name") ?? el.id;
+		return name ? `broetchen:${location.origin}:named:${name}` : null;
+	}
+}
+
+async function loadSettings(el: Editable): Promise<ElementSettings> {
+	const key = settingsKey(el);
+	if (key === null) return { ...DEFAULT_SETTINGS };
+	try {
+		const stored = await browser.storage.local.get(key);
+		const value = stored[key] as Partial<ElementSettings> | undefined;
+		return { ...DEFAULT_SETTINGS, ...value };
+	} catch {
+		return { ...DEFAULT_SETTINGS };
+	}
+}
+
+async function saveSettings(el: Editable, settings: ElementSettings) {
+	const key = settingsKey(el);
+	if (key === null) return;
+	try {
+		await browser.storage.local.set({ [key]: settings });
+	} catch {
+		// storage may be unavailable (private browsing restrictions); non-fatal
+	}
+}
+
+function mimicStyles(el: Editable): MimicStyles {
+	const cs = getComputedStyle(el);
+	return {
+		fontFamily: cs.fontFamily,
+		fontSize: cs.fontSize,
+		lineHeight: cs.lineHeight,
+		color: cs.color,
+		backgroundColor:
+			cs.backgroundColor === "rgba(0, 0, 0, 0)"
+				? "#ffffff"
+				: cs.backgroundColor,
+	};
+}
+
+/// write a value so framework-controlled inputs (React etc.) notice
+function writeBack(el: Editable, text: string) {
+	const proto =
+		el instanceof HTMLTextAreaElement
+			? HTMLTextAreaElement.prototype
+			: HTMLInputElement.prototype;
+	const setter = Object.getOwnPropertyDescriptor(proto, "value")?.set;
+	if (setter) {
+		setter.call(el, text);
+	} else {
+		el.value = text;
+	}
+	el.dispatchEvent(new Event("input", { bubbles: true }));
+	el.dispatchEvent(new Event("change", { bubbles: true }));
+}
+
+let bubbleEl: HTMLDivElement | null = null;
+let bubbleTimer: number | undefined;
+
+function showBubble(text: string, nearRect: DOMRect) {
+	if (bubbleEl === null) {
+		bubbleEl = document.createElement("div");
+		bubbleEl.style.cssText = `position: fixed; z-index: ${Z_INDEX};
+			padding: 6px 12px; border-radius: 6px; background: #282C34ee;
+			color: #e0e4ef; font: 13px system-ui, sans-serif; pointer-events: none;
+			transition: opacity 0.25s; box-shadow: 0 2px 10px rgba(0,0,0,0.35);`;
+		document.documentElement.appendChild(bubbleEl);
+	}
+	// top corner by default; bottom corner when the editor covers the top
+	const coversTop = nearRect.top < 80 && nearRect.right > innerWidth - 360;
+	bubbleEl.style.top = coversTop ? "" : "12px";
+	bubbleEl.style.bottom = coversTop ? "12px" : "";
+	bubbleEl.style.right = "12px";
+	bubbleEl.textContent = text;
+	bubbleEl.style.opacity = "1";
+	clearTimeout(bubbleTimer);
+	bubbleTimer = window.setTimeout(() => {
+		if (bubbleEl) bubbleEl.style.opacity = "0";
+	}, 1800);
+}
+
+class Overlay {
+	private iframe: HTMLIFrameElement;
+	private visible = false;
+	private ready = false;
+	private pendingInit: HostMessage | null = null;
+	private rafId: number | undefined;
+	private panelEdge: "top" | "bottom" = "bottom";
+
+	constructor(private el: Editable) {
+		this.iframe = document.createElement("iframe");
+		this.iframe.src = EDITOR_URL;
+		this.iframe.setAttribute("allowtransparency", "true");
+		this.iframe.style.cssText = `position: fixed; border: none; margin: 0;
+			padding: 0; z-index: ${Z_INDEX}; background: transparent;
+			color-scheme: normal; display: none;`;
+		document.documentElement.appendChild(this.iframe);
+		window.addEventListener("message", this.onMessage);
+	}
+
+	private onMessage = (event: MessageEvent) => {
+		if (event.source !== this.iframe.contentWindow) return;
+		if (event.origin !== EDITOR_ORIGIN) return;
+		const msg = event.data as EditorMessage;
+		switch (msg.type) {
+			case "broetchen-ready": {
+				this.ready = true;
+				if (this.pendingInit) {
+					this.post(this.pendingInit);
+					this.pendingInit = null;
+					this.initialized = true;
+				}
+				break;
+			}
+			case "broetchen-submit": {
+				writeBack(this.el, msg.text);
+				void saveSettings(this.el, msg.settings);
+				this.hide();
+				break;
+			}
+			case "broetchen-close": {
+				this.hide();
+				break;
+			}
+			case "broetchen-bubble": {
+				showBubble(msg.text, this.el.getBoundingClientRect());
+				break;
+			}
+		}
+	};
+
+	private post(msg: HostMessage) {
+		this.iframe.contentWindow?.postMessage(msg, EDITOR_ORIGIN);
+	}
+
+	private reposition = () => {
+		if (!this.visible) return;
+		const rect = this.el.getBoundingClientRect();
+		// the strip for the command line sits outside the textarea's box,
+		// below it, or above when there is no room; clamp fully on screen
+		const spaceBelow = innerHeight - rect.bottom;
+		this.panelEdge = spaceBelow >= PANEL_STRIP_PX ? "bottom" : "top";
+		let top =
+			this.panelEdge === "bottom" ? rect.top : rect.top - PANEL_STRIP_PX;
+		const height = rect.height + PANEL_STRIP_PX;
+		top = Math.min(Math.max(top, 0), Math.max(innerHeight - height, 0));
+		this.iframe.style.left = `${Math.max(rect.left, 0)}px`;
+		this.iframe.style.top = `${top}px`;
+		this.iframe.style.width = `${Math.min(rect.width, innerWidth)}px`;
+		this.iframe.style.height = `${height}px`;
+		this.rafId = requestAnimationFrame(this.reposition);
+	};
+
+	async open() {
+		const text = this.el.value;
+		this.visible = true;
+		this.iframe.style.display = "block";
+		this.reposition();
+		if (!this.ready) {
+			this.pendingInit = await this.initMessage(text);
+		} else if (this.initialized) {
+			this.post({ type: "broetchen-sync", text });
+		} else {
+			this.post(await this.initMessage(text));
+			this.initialized = true;
+		}
+		this.iframe.focus();
+	}
+
+	private initialized = false;
+
+	private async initMessage(text: string): Promise<HostMessage> {
+		return {
+			type: "broetchen-init",
+			text,
+			styles: mimicStyles(this.el),
+			settings: await loadSettings(this.el),
+			singleLine: this.el instanceof HTMLInputElement,
+			panelEdge: this.panelEdge,
+		};
+	}
+
+	hide() {
+		this.visible = false;
+		this.iframe.style.display = "none";
+		if (this.rafId !== undefined) cancelAnimationFrame(this.rafId);
+		this.el.focus();
+	}
+
+	isVisible() {
+		return this.visible;
+	}
+}
+
+/// buffer history is intentionally per concrete element and per page
+/// session: the hidden iframe keeps the editor state alive
+const overlays = new WeakMap<Editable, Overlay>();
+let activeOverlay: Overlay | null = null;
+
+function openForFocused() {
+	const el = document.activeElement;
+	if (!isEditable(el)) {
+		showBubble(
+			"broetchen: focus a textarea or text input first",
+			new DOMRect(0, 0, 0, 0),
+		);
+		return;
+	}
+	let overlay = overlays.get(el);
+	if (!overlay) {
+		overlay = new Overlay(el);
+		overlays.set(el, overlay);
+	}
+	activeOverlay = overlay;
+	void overlay.open();
+}
+
+browser.runtime.onMessage.addListener((msg: { type?: string }) => {
+	if (msg.type === "broetchen-open") openForFocused();
+});
+
+// clicking the page outside the editor puts it away (state is kept)
+document.addEventListener(
+	"mousedown",
+	() => {
+		if (activeOverlay?.isVisible()) activeOverlay.hide();
+	},
+	true,
+);
