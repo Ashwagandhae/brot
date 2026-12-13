@@ -42,7 +42,6 @@ import {
 import { luminance, parseColor } from "../colors";
 import { DaemonPreviewer, probeDaemon, setDaemonUrl } from "./daemonPreviewer";
 import { oneLightHighlightStyle } from "./oneLight";
-import { rawLinesPlugin } from "./rawLines";
 
 const PARENT_ORIGIN = "*"; // the parent page's origin is unknown by design
 
@@ -59,6 +58,7 @@ const OUTPUT_LABELS: Record<OutputMode, string> = {
 };
 
 let view: EditorView | null = null;
+let currentStyles: MimicStyles | null = null;
 let colorScheme: "light" | "dark" = "dark";
 let inputMode: InputMode = "raw";
 let outputMode: OutputMode = "text";
@@ -68,6 +68,7 @@ let previewer: DaemonPreviewer | null = null;
 let lastSubmitted: string | null = null;
 
 const richCompartment = new Compartment();
+const contentFontCompartment = new Compartment();
 const chooserCompartment = new Compartment();
 
 function bubble(text: string) {
@@ -83,13 +84,6 @@ function richExtensions(withPreview: boolean): Extension {
 	const exts: Extension[] = [
 		typst(),
 		typstTheme,
-		// prose follows the page fonts via the mimic vars; code gets
-		// jetbrains mono with atom one dark/light colors per scheme
-		syntaxHighlighting(
-			colorScheme === "dark" ? oneDarkHighlightStyle : oneLightHighlightStyle,
-		),
-		syntaxHighlighting(tagHighlight),
-		rawLinesPlugin,
 		inlineMarkupTheme,
 		inlineMarkupPlugin,
 		listTheme,
@@ -116,7 +110,14 @@ async function setInputMode(mode: InputMode) {
 	if (mode === "raw") {
 		previewer = null;
 		outputMode = "text";
-		view.dispatch({ effects: richCompartment.reconfigure([]) });
+		view.dispatch({
+			effects: [
+				richCompartment.reconfigure([]),
+				contentFontCompartment.reconfigure(
+					currentStyles !== null ? rawContentFont(currentStyles) : [],
+				),
+			],
+		});
 		bubble("input mode: raw text");
 	} else {
 		// probe afresh on every switch: the daemon may have been started
@@ -124,7 +125,10 @@ async function setInputMode(mode: InputMode) {
 		daemonUp = await probeDaemon();
 		outputMode = "rich";
 		view.dispatch({
-			effects: richCompartment.reconfigure(richExtensions(daemonUp)),
+			effects: [
+				richCompartment.reconfigure(richExtensions(daemonUp)),
+				contentFontCompartment.reconfigure([]),
+			],
 		});
 		bubble(
 			daemonUp
@@ -305,6 +309,8 @@ function adaptiveModeColors(styles: MimicStyles): HelixModeColors {
 	};
 }
 
+/// brot's theme, retargeted: the page font/size/colors flow in through
+/// the vars; JetBrains Mono stays the mono font like in brot itself
 function mimicTheme(styles: MimicStyles): Extension {
 	return EditorView.theme({
 		"&": {
@@ -314,19 +320,11 @@ function mimicTheme(styles: MimicStyles): Extension {
 			"--font-prop": styles.fontFamily,
 			"--font-mono": "'JetBrains Mono Variable', ui-monospace, monospace",
 			"--font-size": styles.fontSize,
-			"--font-size-mono": styles.fontSize,
 			"--text": styles.color,
 			"--back": styles.backgroundColor,
 		},
 		".cm-content": {
-			fontFamily: styles.fontFamily,
-			fontSize: styles.fontSize,
-			lineHeight: styles.lineHeight === "normal" ? "1.4" : styles.lineHeight,
 			caretColor: styles.color,
-		},
-		".bx-raw-line": {
-			fontFamily: "var(--font-mono)",
-			fontSize: "var(--font-size-mono)",
 		},
 		"&.cm-focused .cm-cursor": {
 			borderLeftColor: styles.color,
@@ -334,9 +332,23 @@ function mimicTheme(styles: MimicStyles): Extension {
 	});
 }
 
+/// raw mode styles the content like the field; rich mode removes this
+/// so brot's typst theme owns the content (mono base, prose opts into
+/// --font-prop), avoiding same-property ordering fights entirely
+function rawContentFont(styles: MimicStyles): Extension {
+	return EditorView.theme({
+		".cm-content": {
+			fontFamily: styles.fontFamily,
+			fontSize: styles.fontSize,
+			lineHeight: styles.lineHeight === "normal" ? "1.4" : styles.lineHeight,
+		},
+	});
+}
+
 function createEditor(init: Extract<HostMessage, { type: "broetchen-init" }>) {
 	if (init.daemonUrl !== undefined) setDaemonUrl(init.daemonUrl);
 	document.documentElement.style.colorScheme = init.styles.colorScheme;
+	currentStyles = init.styles;
 	colorScheme = init.styles.colorScheme;
 	inputMode = init.settings.inputMode;
 	outputMode = init.settings.outputMode;
@@ -379,7 +391,20 @@ function createEditor(init: Extract<HostMessage, { type: "broetchen-init" }>) {
 			// base-mounted themes beat everything the rich compartment
 			// mounts later (the typst theme's fonts, sizes, layout, --hx-*)
 			mimicTheme(init.styles),
+			contentFontCompartment.of(rawContentFont(init.styles)),
 			richLayoutReset,
+			// exactly brot's highlighting: the scheme palette colors
+			// code-like tokens and tagHighlight then neutralizes
+			// content-like ones (heading, prose, raw text) back to the
+			// text color — base-mounted and in this order, because brot
+			// mounts them in the initial config and compartment batches
+			// invert override priority
+			syntaxHighlighting(
+				init.styles.colorScheme === "dark"
+					? oneDarkHighlightStyle
+					: oneLightHighlightStyle,
+			),
+			syntaxHighlighting(tagHighlight),
 			EditorView.lineWrapping,
 			...(singleLine ? [stripNewlines] : []),
 			helix({
@@ -437,6 +462,8 @@ window.addEventListener("message", (event: MessageEvent) => {
 	const msg = event.data as HostMessage;
 	if (msg.type === "broetchen-init") {
 		createEditor(msg);
+	} else if (msg.type === "broetchen-focus") {
+		view?.focus();
 	} else if (msg.type === "broetchen-sync") {
 		if (view === null) return;
 		const current = view.state.doc.toString();

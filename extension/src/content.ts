@@ -267,7 +267,11 @@ class Overlay {
 		if (!this.visible) return;
 		this.iframe.style.display = "block";
 		this.reposition();
+		// focusing into a display: none iframe is a no-op, so the editor's
+		// own focus call during init did nothing; focus again now that the
+		// frame is visible — the element first, then the editor inside
 		this.iframe.focus();
+		this.post({ type: "broetchen-focus" });
 	}
 
 	private initialized = false;

@@ -30,7 +30,8 @@ export type HostMessage =
 			panelEdge: "top" | "bottom";
 			daemonUrl?: string;
 	  }
-	| { type: "broetchen-sync"; text: string };
+	| { type: "broetchen-sync"; text: string }
+	| { type: "broetchen-focus" };
 
 /// editor iframe -> content script
 export type EditorMessage =
