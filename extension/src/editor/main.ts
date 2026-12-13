@@ -312,6 +312,27 @@ function applyPanelEdge(edge: "top" | "bottom") {
 			: `.cm-panels { bottom: 0 !important; top: auto; }`;
 }
 
+/// report when the command line opens/closes, so the host can anchor
+/// bubbles to the visible editor edge instead of the invisible strip
+let panelObserver: MutationObserver | null = null;
+
+function watchPanelState() {
+	if (panelObserver !== null) return;
+	const panel = document.querySelector(".cm-hx-command-panel");
+	if (panel === null) return;
+	let last: boolean | null = null;
+	const report = () => {
+		const open = panel.classList.contains("cm-panel-open");
+		if (open !== last) {
+			last = open;
+			send({ type: "broetchen-panel-state", open });
+		}
+	};
+	panelObserver = new MutationObserver(report);
+	panelObserver.observe(panel, { attributes: true, attributeFilter: ["class"] });
+	report();
+}
+
 /// the page-level open shortcut can't reach the content script while
 /// the iframe has focus, so the same combo submits from inside here
 let shortcutInstalled = false;
@@ -705,6 +726,7 @@ function createEditor(init: Extract<HostMessage, { type: "broetchen-init" }>) {
 	installShortcutSubmit(init.shortcut);
 	view.focus();
 	send({ type: "broetchen-view-ready" });
+	watchPanelState();
 
 	if (inputMode === "rich") {
 		// re-enter rich mode from saved settings (probes the daemon)

@@ -477,6 +477,10 @@ class Overlay {
 				this.show();
 				break;
 			}
+			case "broetchen-panel-state": {
+				this.panelOpen = msg.open;
+				break;
+			}
 			case "broetchen-submit": {
 				const dest = this.target();
 				// writing into a contenteditable needs focusability
@@ -516,12 +520,15 @@ class Overlay {
 				break;
 			}
 			case "broetchen-bubble": {
-				// anchor to the editor WINDOW (grown, split or plain), not
-				// the field — the strip is inside the window, so above the
-				// window already clears it
-				const r = this.visible
+				// anchor to the editor WINDOW; when the strip is on top but
+				// the command line is closed, that band is invisible, so
+				// the bubble may sit a strip lower and hug the editor
+				let r = this.visible
 					? this.iframe.getBoundingClientRect()
 					: this.el.getBoundingClientRect();
+				if (this.visible && this.panelEdge === "top" && !this.panelOpen) {
+					r = new DOMRect(r.x, r.y + PANEL_STRIP_PX, r.width, r.height - PANEL_STRIP_PX);
+				}
 				showBubble(msg.text, r, msg.sticky ?? false);
 				break;
 			}
@@ -699,6 +706,7 @@ class Overlay {
 		}
 	}
 
+	private panelOpen = false;
 	private sentPanelEdge: "top" | "bottom" | null = null;
 
 	/// apps with focus traps (notion calendar's palette, brot-style

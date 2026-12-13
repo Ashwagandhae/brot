@@ -45,6 +45,8 @@ export type HostMessage =
 export type EditorMessage =
 	| { type: "broetchen-ready" }
 	| { type: "broetchen-view-ready" }
+	/// whether the command line (select:/: prompt) is currently showing
+	| { type: "broetchen-panel-state"; open: boolean }
 	| {
 			type: "broetchen-submit";
 			text: string;

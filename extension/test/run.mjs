@@ -677,6 +677,18 @@ async function run(engine) {
 		}));
 		const editorRegionTop = geo.iframeTop + 28;
 		check(engine, "bottom field: editor aligned", Math.abs(editorRegionTop - geo.fieldTop) <= 2 && inner.editorTop === "28px", JSON.stringify({ geo, inner }));
+		// closed strip on top: the bubble hugs the visible editor edge
+		await page.keyboard.press(" ");
+		await page.keyboard.press("i");
+		await page.waitForTimeout(800);
+		const bubBottom = await page.evaluate(() => {
+			const b = document.querySelector(".broetchen-bubble");
+			return b ? Math.round(b.getBoundingClientRect().bottom) : null;
+		});
+		check(engine, "bubble hugs editor with closed strip", bubBottom !== null && Math.abs(bubBottom - (editorRegionTop - 8)) <= 4, JSON.stringify({ bubBottom, editorRegionTop }));
+		await page.keyboard.press(" ");
+		await page.keyboard.press("i");
+		await page.waitForTimeout(500);
 		await page.mouse.click(5, 5);
 		await page.waitForTimeout(250);
 	}
