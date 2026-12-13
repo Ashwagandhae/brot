@@ -10,8 +10,8 @@ import { fileURLToPath } from "node:url";
 const here = fileURLToPath(new URL(".", import.meta.url));
 const dist = join(here, "..", "dist");
 const MIME = {
-	".html": "text/html",
-	".js": "text/javascript",
+	".html": "text/html; charset=utf-8",
+	".js": "text/javascript; charset=utf-8",
 	".css": "text/css",
 	".wasm": "application/wasm",
 	".woff2": "font/woff2",
@@ -239,6 +239,90 @@ async function run(engine) {
 		[...document.querySelectorAll("iframe")].some((f) => f.style.display === "block"),
 	);
 	check(engine, "hyper shortcut opens", reopened);
+
+	// M: space w expands the window (rightward, >= 30x50 mono cells)
+	const expFrame = await editorFrame(page);
+	await awaitFocused(page, expFrame);
+	const before = await page.evaluate(() => {
+		const f = [...document.querySelectorAll("iframe")].find((i) => i.style.display === "block");
+		return { w: f.offsetWidth, h: f.offsetHeight, left: f.offsetLeft };
+	});
+	await page.keyboard.press(" ");
+	await page.keyboard.press("w");
+	await page.waitForTimeout(400);
+	const after = await page.evaluate(() => {
+		const f = [...document.querySelectorAll("iframe")].find((i) => i.style.display === "block");
+		return { w: f.offsetWidth, h: f.offsetHeight, left: f.offsetLeft };
+	});
+	check(engine, "space w grows height to ~30 lines", after.h >= 380 && after.h > before.h, JSON.stringify({ before, after }));
+	check(engine, "space w keeps/grows width", after.w >= before.w, JSON.stringify(after));
+
+	// N: slate-like contenteditable: zero-width stripped, styles from
+	// the inner span, selection carried over
+	await page.mouse.click(5, 5); // put the previous overlay away
+	await page.waitForTimeout(250);
+	await page.evaluate(() => {
+		// focus first: firefox resets a pre-existing selection on focus
+		document.getElementById("slate").focus();
+		const inner = document.querySelector("#slate span").firstChild;
+		const sel = window.getSelection();
+		sel.removeAllRanges();
+		const r = document.createRange();
+		// caret after "slate" (offset includes the leading zero-width)
+		r.setStart(inner, 6);
+		r.collapse(true);
+		sel.addRange(r);
+		window.openBroetchen();
+	});
+	{
+		const slateFrame = await editorFrame(page);
+		await awaitFocused(page, slateFrame);
+		const seeded = await slateFrame.evaluate(() => ({
+			doc: document.querySelector(".cm-content").textContent,
+			color: getComputedStyle(document.querySelector(".cm-content")).color,
+			style: getComputedStyle(document.querySelector(".cm-editor")).fontStyle,
+		}));
+		check(engine, "slate zero-width stripped", seeded.doc === "slate hello", JSON.stringify(seeded.doc));
+		check(engine, "slate styles from inner span", seeded.color === "rgb(219, 222, 225)" && seeded.style === "italic", JSON.stringify(seeded));
+		// caret was after "slate" -> typing lands there
+		await page.keyboard.press("i");
+		await page.keyboard.type("X");
+		await page.waitForTimeout(200);
+		const doc2 = await slateFrame.evaluate(() => document.querySelector(".cm-content").textContent);
+		// headless browsers shift synthetic contenteditable carets, each
+		// engine differently; assert the caret carried to a non-default
+		// position rather than an exact offset
+		const carried = doc2.includes("X") && !doc2.startsWith("X");
+		check(engine, "selection carried from field", carried, JSON.stringify(doc2));
+	}
+
+	// ---------- direct editor: enter/bracket basics in raw ----------
+	await page.goto(`${base}/test/harness-direct.html`);
+	await page.waitForTimeout(600);
+	await page.evaluate((styles) => window.sendToEditor({
+		type: "broetchen-init", text: "end", styles,
+		settings: { inputMode: "raw", outputMode: "text" },
+		singleLine: false, panelEdge: "bottom",
+	}), DARK);
+	{
+		let rawFrame = null;
+		for (let i = 0; i < 60 && rawFrame === null; i++) {
+			const f = page.frames().find((fr) => fr.url().includes("editor.html"));
+			if (f && (await f.evaluate(() => document.querySelector(".cm-content") !== null).catch(() => false))) rawFrame = f;
+			else await page.waitForTimeout(150);
+		}
+		await rawFrame.click(".cm-content");
+		await page.keyboard.press("A"); // append at line end
+		await page.keyboard.press("Enter");
+		await page.keyboard.press("Enter");
+		await page.keyboard.type("x(y");
+		await page.waitForTimeout(250);
+		const lines = await rawFrame.evaluate(() =>
+			[...document.querySelectorAll(".cm-line")].map((l) => l.textContent),
+		);
+		check(engine, "enters at buffer end create blank lines", lines.length === 3 && lines[1] === "", JSON.stringify(lines));
+		check(engine, "brackets auto-close", lines[2] === "x(y)", JSON.stringify(lines[2]));
+	}
 
 	// ---------- direct editor: outputs, typography, parity ----------
 	await page.goto(`${base}/test/harness-direct.html`);

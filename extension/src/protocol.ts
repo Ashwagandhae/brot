@@ -12,6 +12,10 @@ export interface MimicStyles {
 	fontFamily: string;
 	fontSize: string;
 	lineHeight: string;
+	/// decorations carry over for visual consistency (a bold field
+	/// stays bold in the editor)
+	fontWeight?: string;
+	fontStyle?: string;
 	color: string;
 	backgroundColor: string;
 	/// both sides of the iframe boundary must declare the same scheme,
@@ -29,8 +33,9 @@ export type HostMessage =
 			singleLine: boolean;
 			panelEdge: "top" | "bottom";
 			daemonUrl?: string;
+			selection?: FieldSelection;
 	  }
-	| { type: "broetchen-sync"; text: string }
+	| { type: "broetchen-sync"; text: string; selection?: FieldSelection }
 	| { type: "broetchen-focus" };
 
 /// editor iframe -> content script
@@ -39,6 +44,12 @@ export type EditorMessage =
 	| { type: "broetchen-view-ready" }
 	| { type: "broetchen-submit"; text: string; settings: ElementSettings }
 	| { type: "broetchen-close" }
+	| { type: "broetchen-expand"; minWidth: number; minHeight: number }
 	| { type: "broetchen-bubble"; text: string };
+
+export interface FieldSelection {
+	anchor: number;
+	head: number;
+}
 
 export const PANEL_STRIP_PX = 28;

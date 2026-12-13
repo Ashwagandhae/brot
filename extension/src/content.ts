@@ -4,6 +4,7 @@ import {
 	PANEL_STRIP_PX,
 	type EditorMessage,
 	type ElementSettings,
+	type FieldSelection,
 	type HostMessage,
 	type MimicStyles,
 } from "./protocol";
@@ -29,14 +30,75 @@ function isEditable(el: Element | null): el is Editable {
 	return el instanceof HTMLElement && el.isContentEditable;
 }
 
+/// slate/lexical editors (discord, google messages) focus inner nodes
+/// and scatter zero-width padding; normalize to the visible textbox root
+function normalizeTarget(el: Editable): Editable {
+	if (el instanceof HTMLTextAreaElement || el instanceof HTMLInputElement) {
+		return el;
+	}
+	const root = el.closest<HTMLElement>('[role="textbox"]');
+	if (root !== null && root.isContentEditable) return root;
+	return el;
+}
+
+/// best-effort carry-over of the field's caret/selection, as offsets
+/// into the text the editor is seeded with
+function fieldSelection(el: Editable): FieldSelection | null {
+	if (el instanceof HTMLTextAreaElement || el instanceof HTMLInputElement) {
+		const start = el.selectionStart ?? 0;
+		const end = el.selectionEnd ?? start;
+		return el.selectionDirection === "backward"
+			? { anchor: end, head: start }
+			: { anchor: start, head: end };
+	}
+	const sel = window.getSelection();
+	if (sel === null || sel.rangeCount === 0 || sel.anchorNode === null) {
+		return null;
+	}
+	if (!el.contains(sel.anchorNode)) return null;
+	const offset = (node: Node, off: number) => {
+		const range = document.createRange();
+		range.setStart(el, 0);
+		range.setEnd(node, off);
+		return range.toString().replace(/[\u200B-\u200D\uFEFF]/g, "").length;
+	};
+	try {
+		return {
+			anchor: offset(sel.anchorNode, sel.anchorOffset),
+			head: offset(sel.focusNode ?? sel.anchorNode, sel.focusOffset),
+		};
+	} catch {
+		return null;
+	}
+}
+
+/// the element whose computed styles actually describe the visible
+/// text: the parent of the first real text node, else the field itself
+function styleSource(el: Editable): Element {
+	if (el instanceof HTMLTextAreaElement || el instanceof HTMLInputElement) {
+		return el;
+	}
+	const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+	for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+		if ((node.textContent ?? "").replace(/[\u200B-\u200D\uFEFF]/g, "").trim() !== "") {
+			return node.parentElement ?? el;
+		}
+	}
+	return el;
+}
+
 /// the field's current plain text, whatever kind of field it is
 function fieldText(el: Editable): string {
 	if (el instanceof HTMLTextAreaElement || el instanceof HTMLInputElement) {
 		return el.value;
 	}
 	// innerText renders \n for line/paragraph breaks; a lone trailing
-	// newline is just the last block's terminator
-	return el.innerText.replace(/\n$/, "");
+	// newline is just the last block's terminator. slate-style editors
+	// pad lines with zero-width characters that would become invisible
+	// anchor-eating chars in the editor
+	return el.innerText
+		.replace(/[\u200B-\u200D\uFEFF]/g, "")
+		.replace(/\n$/, "");
 }
 
 /// zapper-style stable key for "the same part of the UI" across reloads
@@ -93,13 +155,15 @@ function resolveBackground(el: Element): string {
 }
 
 function mimicStyles(el: Editable): MimicStyles {
-	const cs = getComputedStyle(el);
+	const cs = getComputedStyle(styleSource(el));
 	const adjusted = ensureContrast(cs.color, resolveBackground(el));
 	const back = parseColor(adjusted.backgroundColor);
 	return {
 		fontFamily: cs.fontFamily,
 		fontSize: cs.fontSize,
 		lineHeight: cs.lineHeight,
+		fontWeight: cs.fontWeight,
+		fontStyle: cs.fontStyle,
 		colorScheme: back !== null && luminance(back) < 0.5 ? "dark" : "light",
 		...adjusted,
 	};
@@ -220,7 +284,18 @@ class Overlay {
 				break;
 			}
 			case "broetchen-bubble": {
-				showBubble(msg.text, this.el.getBoundingClientRect());
+				const r = this.el.getBoundingClientRect();
+				// when the command strip sits above the editor, anchor the
+				// bubble above the strip so neither obscures the other
+				const lift = this.panelEdge === "top" ? PANEL_STRIP_PX + 4 : 0;
+				showBubble(
+					msg.text,
+					new DOMRect(r.x, r.y - lift, r.width, r.height),
+				);
+				break;
+			}
+			case "broetchen-expand": {
+				this.expanded = { width: msg.minWidth, height: msg.minHeight };
 				break;
 			}
 		}
@@ -230,20 +305,28 @@ class Overlay {
 		this.iframe.contentWindow?.postMessage(msg, EDITOR_ORIGIN);
 	}
 
+	private expanded: { width: number; height: number } | null = null;
+
 	private reposition = () => {
 		if (!this.visible) return;
 		const rect = this.el.getBoundingClientRect();
-		// the strip for the command line sits outside the textarea's box,
+		// space w can grow the editor region beyond the field: rightward,
+		// and upward unless the viewport lacks room above
+		const edW = Math.max(rect.width, this.expanded?.width ?? 0);
+		const edH = Math.max(rect.height, this.expanded?.height ?? 0);
+		const growUp = rect.bottom - edH >= 0;
+		const edTop = growUp ? rect.bottom - edH : rect.top;
+		// the strip for the command line sits outside the editor's box,
 		// below it, or above when there is no room; clamp fully on screen
-		const spaceBelow = innerHeight - rect.bottom;
+		const spaceBelow = innerHeight - (edTop + edH);
 		this.panelEdge = spaceBelow >= PANEL_STRIP_PX ? "bottom" : "top";
-		let top =
-			this.panelEdge === "bottom" ? rect.top : rect.top - PANEL_STRIP_PX;
-		const height = rect.height + PANEL_STRIP_PX;
+		let top = this.panelEdge === "bottom" ? edTop : edTop - PANEL_STRIP_PX;
+		const height = edH + PANEL_STRIP_PX;
 		top = Math.min(Math.max(top, 0), Math.max(innerHeight - height, 0));
-		this.iframe.style.left = `${Math.max(rect.left, 0)}px`;
+		const left = Math.max(Math.min(rect.left, innerWidth - edW), 0);
+		this.iframe.style.left = `${left}px`;
 		this.iframe.style.top = `${top}px`;
-		this.iframe.style.width = `${Math.min(rect.width, innerWidth)}px`;
+		this.iframe.style.width = `${Math.min(edW, innerWidth)}px`;
 		this.iframe.style.height = `${height}px`;
 		this.rafId = requestAnimationFrame(this.reposition);
 	};
@@ -257,7 +340,11 @@ class Overlay {
 		if (!this.ready) {
 			this.pendingInit = await this.initMessage(text);
 		} else if (this.initialized) {
-			this.post({ type: "broetchen-sync", text });
+			this.post({
+				type: "broetchen-sync",
+				text,
+				selection: fieldSelection(this.el) ?? undefined,
+			});
 		} else {
 			this.post(await this.initMessage(text));
 			this.initialized = true;
@@ -291,10 +378,12 @@ class Overlay {
 			settings: await loadSettings(this.el),
 			singleLine: this.el instanceof HTMLInputElement,
 			panelEdge: this.panelEdge,
+			selection: fieldSelection(this.el) ?? undefined,
 		};
 	}
 
 	hide() {
+		this.expanded = null;
 		this.visible = false;
 		this.iframe.style.display = "none";
 		if (this.rafId !== undefined) cancelAnimationFrame(this.rafId);
@@ -314,10 +403,19 @@ const overlays = new WeakMap<Editable, Overlay>();
 let activeOverlay: Overlay | null = null;
 
 function openForFocused() {
-	const el = document.activeElement;
+	const active = document.activeElement;
+	const el = isEditable(active) ? normalizeTarget(active) : active;
 	if (!isEditable(el)) {
 		showBubble(
 			"broetchen: focus a textarea or text input first",
+			new DOMRect(0, 0, 0, 0),
+		);
+		return;
+	}
+	const rect = el.getBoundingClientRect();
+	if (rect.width < 8 || rect.height < 8) {
+		showBubble(
+			"broetchen: the focused field isn't visible",
 			new DOMRect(0, 0, 0, 0),
 		);
 		return;

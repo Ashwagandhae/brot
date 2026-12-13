@@ -1,5 +1,6 @@
 import "@fontsource-variable/jetbrains-mono";
-import { syntaxHighlighting } from "@codemirror/language";
+import { closeBrackets } from "@codemirror/autocomplete";
+import { bracketMatching, syntaxHighlighting } from "@codemirror/language";
 import {
 	Compartment,
 	EditorState,
@@ -23,6 +24,7 @@ import {
 	indentPlugin,
 	inlineMarkupPlugin,
 	inlineMarkupTheme,
+	insertNewlineContinueTypstList,
 	listPlugin,
 	listTheme,
 	tagHighlight,
@@ -36,6 +38,7 @@ import {
 	type ElementSettings,
 	type EditorMessage,
 	type HostMessage,
+	type FieldSelection,
 	type InputMode,
 	type MimicStyles,
 	type OutputMode,
@@ -243,8 +246,33 @@ async function submit() {
 	}
 }
 
+/// best effort: mirror the field's caret/selection; helix's widening
+/// turns a plain cursor into its block form, end-of-text included
+function applyFieldSelection(sel: FieldSelection | undefined) {
+	if (view === null || sel === undefined) return;
+	const len = view.state.doc.length;
+	const anchor = Math.max(0, Math.min(sel.anchor, len));
+	const head = Math.max(0, Math.min(sel.head, len));
+	try {
+		view.dispatch({ selection: { anchor, head }, scrollIntoView: true });
+	} catch {
+		// malformed offsets: keep the default selection
+	}
+}
+
 function closeWithoutSubmit() {
 	send({ type: "broetchen-close" });
+}
+
+/// space w: grow the window to at least 30 mono lines by 50 mono chars
+function requestExpand(v: EditorView) {
+	const styles = getComputedStyle(v.scrollDOM);
+	const padX = parseFloat(styles.paddingLeft) + parseFloat(styles.paddingRight);
+	send({
+		type: "broetchen-expand",
+		minWidth: Math.ceil(50 * v.defaultCharacterWidth + padX + 16),
+		minHeight: Math.ceil(30 * v.defaultLineHeight + 8),
+	});
 }
 
 /// single-line fields must never receive a newline
@@ -317,6 +345,8 @@ function mimicTheme(styles: MimicStyles): Extension {
 	return EditorView.theme({
 		"&": {
 			fontSize: styles.fontSize,
+			fontWeight: styles.fontWeight ?? "normal",
+			fontStyle: styles.fontStyle ?? "normal",
 			backgroundColor: styles.backgroundColor,
 			color: styles.color,
 			"--font-prop": styles.fontFamily,
@@ -389,6 +419,18 @@ function createEditor(init: Extract<HostMessage, { type: "broetchen-init" }>) {
 			})),
 		),
 	);
+	// a real command for insert-mode enter: without a keymap binding the
+	// newline rides the browser's native editing path, which firefox
+	// drops on an empty last line; also brings brot's list continuation
+	const insertEnter = keymap.of([
+		{
+			key: "Enter",
+			run: (v: EditorView) => {
+				if (helixModeInfo(v.state)?.major !== "insert") return false;
+				return insertNewlineContinueTypstList(v);
+			},
+		},
+	]);
 	const submitBindings: { insert: Record<string, HelixBinding>; normal: Record<string, HelixBinding> } = {
 		normal: {
 			"Mod-Enter": { ...submit_, checkpoint: true },
@@ -407,6 +449,9 @@ function createEditor(init: Extract<HostMessage, { type: "broetchen-init" }>) {
 			// base-mounted themes beat everything the rich compartment
 			// mounts later (the typst theme's fonts, sizes, layout, --hx-*)
 			submitInPlainNormal,
+			// like brot: auto-close brackets/quotes in both input modes
+			bracketMatching(),
+			closeBrackets(),
 			mimicTheme(init.styles),
 			contentFontCompartment.of(rawContentFont(init.styles)),
 			richLayoutReset,
@@ -435,6 +480,7 @@ function createEditor(init: Extract<HostMessage, { type: "broetchen-init" }>) {
 					space: {
 						i: () => void setInputMode(inputMode === "raw" ? "rich" : "raw"),
 						o: () => openOutputChooser(),
+						w: (v) => requestExpand(v as EditorView),
 					},
 				},
 			}),
@@ -460,8 +506,10 @@ function createEditor(init: Extract<HostMessage, { type: "broetchen-init" }>) {
 			helixSelectionLayers,
 			richCompartment.of([]),
 			chooserCompartment.of([]),
+			insertEnter,
 		],
 	});
+	applyFieldSelection(init.selection);
 	view.focus();
 	send({ type: "broetchen-view-ready" });
 
@@ -494,6 +542,7 @@ window.addEventListener("message", (event: MessageEvent) => {
 				changes: { from: 0, to: current.length, insert: msg.text },
 			});
 		}
+		applyFieldSelection(msg.selection);
 		view.focus();
 		send({ type: "broetchen-view-ready" });
 	}

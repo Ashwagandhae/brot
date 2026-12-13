@@ -1,6 +1,7 @@
 <!doctype html>
 <html>
 	<head>
+		<meta charset="utf-8" />
 		<style>
 			:root {
 				color-scheme: dark;
@@ -46,6 +47,15 @@
 		</div>
 		<div class="wrapper">
 			<div id="msg" contenteditable="true">discord draft</div>
+		</div>
+		<!-- slate-like: zero-width padding, styles on an inner span, a
+		     focusable inner node under a role=textbox root -->
+		<div class="wrapper" style="background: #383a40">
+			<div id="slate" role="textbox" contenteditable="true" style="outline: none">
+				<span style="color: rgb(219, 222, 225); font-style: italic"
+					>​slate hello﻿</span
+				>
+			</div>
 		</div>
 		<script>
 			// browser extension API shim so the real content script runs here
