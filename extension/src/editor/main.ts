@@ -39,6 +39,7 @@ import {
 	type ElementSettings,
 	type EditorMessage,
 	type HostMessage,
+	type CustomShortcut,
 	type FieldSelection,
 	type InputMode,
 	type MimicStyles,
@@ -75,8 +76,13 @@ const richCompartment = new Compartment();
 const contentFontCompartment = new Compartment();
 const chooserCompartment = new Compartment();
 
-function bubble(text: string) {
-	send({ type: "broetchen-bubble", text });
+function bubble(text: string, sticky = false) {
+	send({ type: "broetchen-bubble", text, sticky });
+}
+
+/// a resolved sticky prompt hides at once
+function hideBubble() {
+	send({ type: "broetchen-bubble-hide" });
 }
 
 function settings(): ElementSettings {
@@ -152,6 +158,7 @@ function openOutputChooser() {
 	}
 	bubble(
 		`out: ${OUTPUT_LABELS[outputMode]} [space] rich [m] md [h] html [t] typ`,
+		true,
 	);
 	const close = () => {
 		view?.dispatch({ effects: chooserCompartment.reconfigure([]) });
@@ -177,6 +184,18 @@ function openOutputChooser() {
 							return true;
 						},
 					},
+					{
+						any: (_v, event) => {
+							if (["Shift", "Meta", "Alt", "Control"].includes(event.key)) {
+								return false;
+							}
+							if (![" ", "m", "h", "t", "Escape"].includes(event.key)) {
+								close();
+								bubble("out: kept");
+							}
+							return false;
+						},
+					},
 				]),
 			),
 		),
@@ -199,11 +218,11 @@ async function renderHtml(): Promise<string | null> {
 	}
 }
 
-async function outputText(): Promise<string> {
-	if (view === null) return "";
+async function outputText(): Promise<{ text: string; html?: string }> {
+	if (view === null) return { text: "" };
 	const doc = view.state.doc.toString();
 	if (inputMode === "raw" || outputMode === "typst" || outputMode === "text") {
-		return doc;
+		return { text: doc };
 	}
 	// the daemon's compiling renderer is most faithful; without one,
 	// pandoc's typst reader converts whole documents daemon-free
@@ -213,19 +232,25 @@ async function outputText(): Promise<string> {
 			const { htmlToMarkdown, typstToMarkdown } = await import(
 				"broetchen-typst"
 			);
-			return daemonHtml !== null
-				? await htmlToMarkdown(daemonHtml)
-				: await typstToMarkdown(doc);
+			return {
+				text:
+					daemonHtml !== null
+						? await htmlToMarkdown(daemonHtml)
+						: await typstToMarkdown(doc),
+			};
 		}
 		let html = daemonHtml;
 		if (html === null) {
 			const { typstToHtml } = await import("broetchen-typst");
 			html = await typstToHtml(doc);
 		}
-		return outputMode === "html" ? html : htmlToPlainText(html);
+		if (outputMode === "html") return { text: html };
+		// rich: plain text for plain fields, the html flavor for
+		// contenteditables (pasted-in formatting, e.g. gmail)
+		return { text: htmlToPlainText(html), html };
 	} catch {
 		bubble("convert failed — sent typ");
-		return doc;
+		return { text: doc };
 	}
 }
 
@@ -235,9 +260,15 @@ async function submit(close = true) {
 	if (view === null || submitting) return;
 	submitting = true;
 	try {
-		const text = await outputText();
+		const out = await outputText();
 		lastSubmitted = view.state.doc.toString();
-		send({ type: "broetchen-submit", text, settings: settings(), close });
+		send({
+			type: "broetchen-submit",
+			text: out.text,
+			html: out.html,
+			settings: settings(),
+			close,
+		});
 	} finally {
 		submitting = false;
 	}
@@ -255,6 +286,52 @@ function applyFieldSelection(sel: FieldSelection | undefined) {
 	} catch {
 		// malformed offsets: keep the default selection
 	}
+}
+
+/// which edge of the window the command strip occupies; the host
+/// re-sends this as the overlay moves (e.g. split view above the field
+/// wants the strip on top so the editor hugs the field)
+let panelStyle: HTMLStyleElement | null = null;
+
+function applyPanelEdge(edge: "top" | "bottom") {
+	const editorEl = document.getElementById("editor");
+	if (editorEl === null) return;
+	editorEl.style.top = edge === "top" ? `${PANEL_STRIP_PX}px` : "0";
+	editorEl.style.bottom = edge === "bottom" ? `${PANEL_STRIP_PX}px` : "0";
+	if (panelStyle === null) {
+		panelStyle = document.createElement("style");
+		document.head.appendChild(panelStyle);
+	}
+	panelStyle.textContent =
+		edge === "top"
+			? `.cm-panels { top: 0 !important; bottom: auto; }`
+			: `.cm-panels { bottom: 0 !important; top: auto; }`;
+}
+
+/// the page-level open shortcut can't reach the content script while
+/// the iframe has focus, so the same combo submits from inside here
+let shortcutInstalled = false;
+
+function installShortcutSubmit(shortcut: CustomShortcut | undefined) {
+	if (shortcut === undefined || shortcutInstalled) return;
+	shortcutInstalled = true;
+	window.addEventListener(
+		"keydown",
+		(event) => {
+			if (
+				event.code === shortcut.code &&
+				event.metaKey === shortcut.meta &&
+				event.ctrlKey === shortcut.ctrl &&
+				event.altKey === shortcut.alt &&
+				event.shiftKey === shortcut.shift
+			) {
+				event.preventDefault();
+				event.stopPropagation();
+				void submit();
+			}
+		},
+		true,
+	);
 }
 
 function closeWithoutSubmit() {
@@ -285,7 +362,7 @@ function requestSplit(v: EditorView) {
 
 /// space w chooser: capture exactly one key for the window layout
 function openWindowChooser(v: EditorView) {
-	bubble("win: [w] grow [v] split");
+	bubble("win: [w] grow [v] split", true);
 	const close = () => {
 		v.dispatch({ effects: chooserCompartment.reconfigure([]) });
 	};
@@ -297,6 +374,7 @@ function openWindowChooser(v: EditorView) {
 						key: "w",
 						run: () => {
 							close();
+							hideBubble();
 							requestFixed(v);
 							return true;
 						},
@@ -305,6 +383,7 @@ function openWindowChooser(v: EditorView) {
 						key: "v",
 						run: () => {
 							close();
+							hideBubble();
 							requestSplit(v);
 							return true;
 						},
@@ -315,6 +394,18 @@ function openWindowChooser(v: EditorView) {
 							close();
 							bubble("win: kept");
 							return true;
+						},
+					},
+					{
+						any: (_v, event) => {
+							if (["Shift", "Meta", "Alt", "Control"].includes(event.key)) {
+								return false;
+							}
+							if (!["w", "v", "Escape"].includes(event.key)) {
+								close();
+								bubble("win: kept");
+							}
+							return false;
 						},
 					},
 				]),
@@ -408,6 +499,10 @@ function mimicTheme(styles: MimicStyles): Extension {
 			"--font-prop": styles.fontFamily,
 			"--font-mono": "'JetBrains Mono Variable', ui-monospace, monospace",
 			"--font-size": styles.fontSize,
+			// mono at full field size (not brot's 0.9x): the block anchor
+			// sizes off the base font on empty lines and line ends, and
+			// must not change when toggling input modes
+			"--font-size-mono": styles.fontSize,
 			"--text": styles.color,
 			"--back": styles.backgroundColor,
 		},
@@ -454,17 +549,7 @@ function createEditor(init: Extract<HostMessage, { type: "broetchen-init" }>) {
 
 	const editorEl = document.getElementById("editor");
 	if (editorEl === null) return;
-	// pin the editor to the textarea-shaped region; the strip is left free
-	// for the command panel on the configured edge
-	editorEl.style.top = init.panelEdge === "top" ? `${PANEL_STRIP_PX}px` : "0";
-	editorEl.style.bottom =
-		init.panelEdge === "bottom" ? `${PANEL_STRIP_PX}px` : "0";
-	const panelStyle = document.createElement("style");
-	panelStyle.textContent = `.cm-panels { ${init.panelEdge}: 0 !important; top: auto; }`;
-	if (init.panelEdge === "top") {
-		panelStyle.textContent = `.cm-panels { top: 0 !important; bottom: auto; }`;
-	}
-	document.head.appendChild(panelStyle);
+	applyPanelEdge(init.panelEdge);
 
 	const submit_ = { run: () => void submit() };
 	// enter/escape submit only in PLAIN normal mode: helix's select mode
@@ -590,6 +675,7 @@ function createEditor(init: Extract<HostMessage, { type: "broetchen-init" }>) {
 		],
 	});
 	applyFieldSelection(init.selection);
+	installShortcutSubmit(init.shortcut);
 	view.focus();
 	send({ type: "broetchen-view-ready" });
 
@@ -607,6 +693,10 @@ window.addEventListener("message", (event: MessageEvent) => {
 	const msg = event.data as HostMessage;
 	if (msg.type === "broetchen-init") {
 		createEditor(msg);
+	} else if (msg.type === "broetchen-submit-request") {
+		void submit();
+	} else if (msg.type === "broetchen-panel-edge") {
+		applyPanelEdge(msg.edge);
 	} else if (msg.type === "broetchen-focus") {
 		// firefox: focusing the editor inside the frame isn't enough to
 		// route keys after a hide/show cycle; claim window focus too

@@ -39,6 +39,20 @@ export function contrast(a: Rgba, b: Rgba): number {
 	return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
 }
 
+/// source-over compositing of a translucent layer onto a backdrop
+export function compositeOver(top: Rgba, bottom: Rgba): Rgba {
+	const a = top.a + bottom.a * (1 - top.a);
+	if (a === 0) return { r: 0, g: 0, b: 0, a: 0 };
+	const mix = (t: number, b: number) =>
+		(t * top.a + b * bottom.a * (1 - top.a)) / a;
+	return {
+		r: mix(top.r, bottom.r),
+		g: mix(top.g, bottom.g),
+		b: mix(top.b, bottom.b),
+		a,
+	};
+}
+
 const DARK_BACK = "rgb(40, 44, 52)";
 const LIGHT_TEXT = "rgb(224, 228, 239)";
 const MIN_CONTRAST = 3;

@@ -35,6 +35,45 @@ const server = createServer(async (req, res) => {
 await new Promise((r) => server.listen(0, "127.0.0.1", r));
 const base = `http://127.0.0.1:${server.address().port}`;
 
+// mock brot daemon: instant canned conversions keep rich-output paths
+// fast and keep tests away from any real daemon on 4242
+const mockDaemon = createServer((req, res) => {
+	res.setHeader("Access-Control-Allow-Origin", "*");
+	res.setHeader("Access-Control-Allow-Headers", "*");
+	if (req.method === "OPTIONS") {
+		res.writeHead(204);
+		res.end();
+		return;
+	}
+	let body = "";
+	req.on("data", (c) => (body += c));
+	req.on("end", () => {
+		const msg = JSON.parse(body);
+		// echo the submitted source so whole-document conversions stay
+		// faithful; the <strong>m</strong> marker proves the html flavor
+		const esc = (t) =>
+			t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/\n/g, "<br/>");
+		const data =
+			msg.type === "previewerSelectionHtml"
+				? {
+						type: "Ok",
+						value: `<p><strong>m</strong>${esc(msg.data.replace ?? "")}</p>`,
+					}
+				: msg.type === "previewerUpdateSource"
+					? { type: "Ok", value: [] }
+					: null;
+		res.setHeader("Content-Type", "application/json");
+		res.end(JSON.stringify({ type: "ok", message: { type: msg.type, data } }));
+	});
+});
+await new Promise((r) => mockDaemon.listen(0, "127.0.0.1", r));
+const mockDaemonUrl = `http://127.0.0.1:${mockDaemon.address().port}/message`;
+
+const seedDaemon = (page) =>
+	page.evaluate((url) => {
+		window.__stored["broetchen:daemonUrl"] = url;
+	}, mockDaemonUrl);
+
 const DARK = {
 	fontFamily: "Georgia",
 	fontSize: "15px",
@@ -106,6 +145,7 @@ async function run(engine) {
 	// ---------- site pipeline: focus, submits, settings, history ----------
 	await page.goto(`${base}/test/harness-site.html`);
 	await page.waitForTimeout(600);
+	await seedDaemon(page);
 
 	// A: open on focused textarea; editor must take focus with NO click
 	await page.evaluate(() => document.getElementById("ta").focus());
@@ -143,6 +183,24 @@ async function run(engine) {
 	let sub = await page.evaluate(() => window.submissions.at(-1));
 	check(engine, "type without click + escape submit", sub?.[1] === "A github issue draft", JSON.stringify(sub));
 
+	// A2: the shortcut while open submits and closes
+	await page.evaluate(() => document.getElementById("ta").focus());
+	await page.evaluate(() => window.openBroetchen());
+	await awaitFocused(page, taFrame);
+	await page.keyboard.press("i");
+	await page.keyboard.type("A2 ");
+	await page.keyboard.press("Escape");
+	await page.evaluate(() => window.openBroetchen()); // shortcut again
+	await page.waitForTimeout(600);
+	sub = await page.evaluate(() => window.submissions.at(-1));
+	const hiddenAfter = await page.evaluate(() =>
+		[...document.querySelectorAll("iframe")].every((f) => f.style.display !== "block"),
+	);
+	// the carried-over field caret decides where A2 lands; only the
+	// submit itself is under test
+	check(engine, "shortcut while open submits", sub?.[1]?.includes("A2 "), JSON.stringify(sub));
+	check(engine, "shortcut-submit closes overlay", hiddenAfter);
+
 	// C: reopen keeps buffer; undo steps to previous submission
 	await page.evaluate(() => document.getElementById("ta").focus());
 	await page.evaluate(() => window.openBroetchen());
@@ -152,7 +210,7 @@ async function run(engine) {
 	const afterUndo = await taFrame.evaluate(
 		() => document.querySelector(".cm-content").textContent,
 	);
-	check(engine, "undo reaches previous submission", afterUndo.includes("github issue draft") && !afterUndo.startsWith("A "), afterUndo.slice(0, 30));
+	check(engine, "undo reaches previous submission", afterUndo.includes("github issue draft") && !afterUndo.startsWith("A2 "), afterUndo.slice(0, 30));
 	await page.keyboard.press("U");
 	await page.waitForTimeout(150);
 
@@ -178,6 +236,12 @@ async function run(engine) {
 	await page.waitForTimeout(250);
 	let bub = await lastBubble(page);
 	check(engine, "chooser names current output", bub !== null && bub.startsWith("out: rich"), bub ?? "");
+	// the chooser prompt is sticky: still fully visible past the fade
+	await page.waitForTimeout(2300);
+	const stickyOpacity = await page.evaluate(() =>
+		getComputedStyle(document.querySelector(".broetchen-bubble")).opacity,
+	);
+	check(engine, "chooser bubble sticks until keypress", stickyOpacity === "1", stickyOpacity);
 	await page.keyboard.press("Escape");
 	await page.waitForTimeout(200);
 	bub = await lastBubble(page);
@@ -198,7 +262,11 @@ async function run(engine) {
 	let saved = null;
 	for (let i = 0; i < 80 && saved?.inputMode !== "rich"; i++) {
 		const stored = await page.evaluate(() => Object.entries(window.__stored));
-		saved = stored.find(([k]) => k.startsWith("broetchen:"))?.[1] ?? null;
+		saved =
+			stored.find(
+				([k, v]) =>
+					k.startsWith("broetchen:") && typeof v === "object" && v !== null,
+			)?.[1] ?? null;
 		if (saved?.inputMode !== "rich") await page.waitForTimeout(250);
 	}
 	check(engine, "settings saved on submit", saved?.inputMode === "rich" && saved?.outputMode === "markdown", JSON.stringify(saved));
@@ -256,6 +324,17 @@ async function run(engine) {
 	const after = await measure();
 	check(engine, "space w w grows height to ~30 lines", after.h >= 380 && after.h > before.h, JSON.stringify({ before, after }));
 	check(engine, "space w w keeps/grows width", after.w >= before.w, JSON.stringify(after));
+	// the bubble follows the grown window, not the field
+	await page.keyboard.press(" ");
+	await page.keyboard.press("o");
+	await page.waitForTimeout(300);
+	const grownBubbleY = await page.evaluate(() =>
+		document.querySelector(".broetchen-bubble").getBoundingClientRect().top,
+	);
+	const grownTop = after.top;
+	check(engine, "bubble tracks grown window", grownBubbleY <= grownTop + 40, JSON.stringify({ grownBubbleY, grownTop }));
+	await page.keyboard.press("Escape");
+	await page.waitForTimeout(200);
 	// pressing it again shrinks back to the field overlay size
 	await page.keyboard.press(" ");
 	await page.keyboard.press("w");
@@ -284,6 +363,21 @@ async function run(engine) {
 	);
 	check(engine, "split view beside the field", !overlaps, JSON.stringify({ split, fieldBox }));
 	check(engine, "split view matches field size", Math.abs(split.w - fieldBox.w) <= 2 && Math.abs(split.h - (fieldBox.h + 28)) <= 2, JSON.stringify({ split, fieldBox }));
+	// when split lands above, the strip moves to the window's top so
+	// the editor region sits directly against the field
+	if (split.top + split.h <= fieldBox.y + 2) {
+		const inner = await expFrame.evaluate(() => {
+			const ed = document.getElementById("editor");
+			const panels = document.querySelector(".cm-panels");
+			return {
+				editorTop: ed.style.top,
+				panelsTop: panels ? Math.round(panels.getBoundingClientRect().top) : null,
+			};
+		});
+		const editorBottomAbs = split.top + split.h;
+		check(engine, "split-above strip on top", inner.editorTop === "28px" && (inner.panelsTop ?? 99) <= 2, JSON.stringify(inner));
+		check(engine, "split-above editor hugs field", Math.abs(editorBottomAbs - fieldBox.y) <= 2, JSON.stringify({ editorBottomAbs, fieldTop: fieldBox.y }));
+	}
 
 	// M3: shift-enter newlines without submitting; cmd-enter submits
 	// while keeping the editor open
@@ -317,8 +411,9 @@ async function run(engine) {
 	await page.waitForTimeout(250);
 	await page.evaluate(() => {
 		// focus first: firefox resets a pre-existing selection on focus
-		document.getElementById("slate").focus();
-		const inner = document.querySelector("#slate span").firstChild;
+		const slate = document.querySelector("[class^='editor_']");
+		slate.focus();
+		const inner = slate.querySelector("span").firstChild;
 		const sel = window.getSelection();
 		sel.removeAllRanges();
 		const r = document.createRange();
@@ -335,12 +430,18 @@ async function run(engine) {
 			doc: document.querySelector(".cm-content").textContent,
 			color: getComputedStyle(document.querySelector(".cm-content")).color,
 			style: getComputedStyle(document.querySelector(".cm-editor")).fontStyle,
+			bg: getComputedStyle(document.querySelector(".cm-editor")).backgroundColor,
 		}));
 		check(engine, "slate zero-width stripped", seeded.doc === "slate hello", JSON.stringify(seeded.doc));
 		check(engine, "slate styles from inner span", seeded.color === "rgb(219, 222, 225)" && seeded.style === "italic", JSON.stringify(seeded));
+		// wrapper rgba(56,58,64,.5) over body #0d1117 composites to ~(35,38,44)
+		const bgM = seeded.bg.match(/rgb\((\d+), (\d+), (\d+)/);
+		const bgOk = bgM !== null && Math.abs(+bgM[1] - 35) <= 2 && Math.abs(+bgM[2] - 38) <= 2 && Math.abs(+bgM[3] - 44) <= 2;
+		check(engine, "translucent layers composited", bgOk, seeded.bg);
 		// caret was after "slate" -> typing lands there
 		await page.keyboard.press("i");
 		await page.keyboard.type("X");
+		await page.keyboard.press("Escape"); // back to normal for N2's space
 		await page.waitForTimeout(200);
 		const doc2 = await slateFrame.evaluate(() => document.querySelector(".cm-content").textContent);
 		// headless browsers shift synthetic contenteditable carets, each
@@ -348,6 +449,131 @@ async function run(engine) {
 		// position rather than an exact offset
 		const carried = doc2.includes("X") && !doc2.startsWith("X");
 		check(engine, "selection carried from field", carried, JSON.stringify(doc2));
+	}
+
+	// N2: settings persist across a reload for an id-less, hash-classed
+	// field ("the discord message box"), keyed by the stable fingerprint
+	{
+		const keysBefore = await page.evaluate(() => Object.keys(window.__stored));
+		await page.keyboard.press(" ");
+		await page.keyboard.press("i"); // rich
+		await page.waitForTimeout(800);
+		await page.keyboard.press("Escape"); // plain normal escape = submit
+		// wait for the slate editor's OWN save (its first conversion
+		// loads pandoc cold), not an earlier element's entry
+		let persisted = null;
+		for (let i = 0; i < 80 && persisted === null; i++) {
+			const entries = await page.evaluate(() => Object.entries(window.__stored));
+			persisted = entries.find(([k, v]) => !keysBefore.includes(k) && k.startsWith("broetchen:") && v.inputMode === "rich")?.[0] ?? null;
+			if (persisted === null) await page.waitForTimeout(250);
+		}
+		check(engine, "slate settings saved without id", persisted !== null, persisted ?? "none");
+		const carried = await page.evaluate(() => window.__stored);
+		await page.goto(`${base}/test/harness-site.html`);
+		await page.waitForTimeout(600);
+		await page.evaluate((st) => Object.assign(window.__stored, st), carried);
+		await seedDaemon(page);
+		await page.evaluate(() => {
+			document.querySelector("[class^='editor_']").focus();
+			window.openBroetchen();
+		});
+		const slateFrame2 = await editorFrame(page);
+		await awaitFocused(page, slateFrame2);
+		let restored = null;
+		for (let i = 0; i < 30 && restored === null; i++) {
+			const b = await lastBubble(page);
+			if (b !== null && b.startsWith("in: typst")) restored = b;
+			else await page.waitForTimeout(200);
+		}
+		check(engine, "settings restored across reload", restored !== null, restored ?? "no bubble");
+		await page.mouse.click(5, 5);
+		await page.waitForTimeout(250);
+	}
+
+	// P0: paste-only editors (discord-like) receive submits through a
+	// synthetic paste over the selected content — exact, no ghost text
+	{
+		await page.evaluate(() => {
+			document.getElementById("pastebox").focus();
+			window.openBroetchen();
+		});
+		const pf = await editorFrame(page);
+		await awaitFocused(page, pf);
+		await page.keyboard.press("i");
+		await page.keyboard.type("P ");
+		await page.keyboard.press("Escape");
+		await page.keyboard.press("Enter");
+		await page.waitForTimeout(500);
+		const pasted = await page.evaluate(() => document.getElementById("pastebox").innerText.trim());
+		check(engine, "paste-only editor write-back exact", pasted === "P paste draft", JSON.stringify(pasted));
+	}
+
+	// P1: focus-trapped pages (notion calendar palette) must not eat
+	// the editor's keys
+	{
+		await page.evaluate(() => {
+			document.getElementById("trapbox").focus();
+			window.openBroetchen();
+		});
+		const tf = await editorFrame(page);
+		await awaitFocused(page, tf);
+		await page.keyboard.press("i");
+		await page.keyboard.type("T ");
+		await page.waitForTimeout(300);
+		const doc = await tf.evaluate(() => document.querySelector(".cm-content").textContent);
+		check(engine, "focus trap defeated", doc.startsWith("T "), JSON.stringify(doc));
+		await page.keyboard.press("Escape");
+		await page.keyboard.press("Enter");
+		await page.waitForTimeout(400);
+		const written = await page.evaluate(() => document.getElementById("trapbox").value);
+		check(engine, "trapped field write-back", written.startsWith("T "), JSON.stringify(written));
+	}
+
+	// P2: rich output pastes the html flavor into contenteditables
+	{
+		await page.evaluate(() => {
+			document.getElementById("pastebox").focus();
+			window.openBroetchen();
+		});
+		const pf2 = await editorFrame(page);
+		await awaitFocused(page, pf2);
+		await page.keyboard.press(" ");
+		await page.keyboard.press("i"); // rich (mock daemon answers probe)
+		await page.waitForTimeout(900);
+		await page.keyboard.press("Enter"); // plain normal enter submits
+		let got = null;
+		for (let i = 0; i < 40 && got === null; i++) {
+			const t = await page.evaluate(() => document.getElementById("pastebox").innerText);
+			if (t.startsWith("HTML:")) got = t;
+			else await page.waitForTimeout(250);
+		}
+		check(engine, "rich output pastes html flavor", got !== null && got.includes("<strong>m</strong>"), JSON.stringify(got ?? "none"));
+	}
+
+	// P: a field at the screen bottom keeps the editor aligned and
+	// moves the command strip above it
+	{
+		await page.evaluate(() => {
+			document.getElementById("bottombox").focus();
+			window.openBroetchen();
+		});
+		const botFrame = await editorFrame(page);
+		await awaitFocused(page, botFrame);
+		const geo = await page.evaluate(() => {
+			const f = [...document.querySelectorAll("iframe")].find((i) => i.style.display === "block");
+			const field = document.getElementById("bottombox").getBoundingClientRect();
+			return { iframeTop: f.getBoundingClientRect().top, fieldTop: field.top, fieldH: field.height };
+		});
+		const inner = await botFrame.evaluate(() => ({
+			editorTop: document.getElementById("editor").style.top,
+			panelsTop: document.querySelector(".cm-panels")
+				? Math.round(document.querySelector(".cm-panels").getBoundingClientRect().top)
+				: null,
+		}));
+		const editorRegionTop = geo.iframeTop + 28;
+		check(engine, "bottom field: editor aligned", Math.abs(editorRegionTop - geo.fieldTop) <= 2 && inner.editorTop === "28px", JSON.stringify({ geo, inner }));
+		await page.mouse.click(5, 5);
+		await page.waitForTimeout(250);
 	}
 
 	// ---------- direct editor: enter/bracket basics in raw ----------
@@ -399,12 +625,24 @@ async function run(engine) {
 		});
 		const rawBox = await box();
 		await f.click(".cm-content");
+		// park the block anchor at the line end: its rect derives from
+		// the BASE font, the mode-toggle-sensitive spot
+		await page.keyboard.press("A");
+		await page.keyboard.press("Escape");
+		await page.waitForTimeout(250);
+		const anchorH = () => f.evaluate(() => {
+			const el = document.querySelector(".cm-hx-cursor-endline") ?? document.querySelector(".cm-hx-cursor");
+			return el ? Math.round(el.getBoundingClientRect().height * 10) / 10 : null;
+		});
+		const rawAnchor = await anchorH();
 		await page.keyboard.press(" ");
 		await page.keyboard.press("i");
 		await page.waitForTimeout(1800);
 		const richBox = await box();
+		const richAnchor = await anchorH();
 		const stable = Math.abs(rawBox.x - richBox.x) <= 1 && Math.abs(rawBox.y - richBox.y) <= 1 && Math.abs(rawBox.h - richBox.h) <= 1;
 		check(engine, "no layout shift toggling modes", stable, JSON.stringify({ rawBox, richBox }));
+		check(engine, "anchor size stable across modes", rawAnchor !== null && richAnchor !== null && Math.abs(rawAnchor - richAnchor) <= 1, JSON.stringify({ rawAnchor, richAnchor }));
 	}
 
 	// ---------- direct editor: outputs, typography, parity ----------
@@ -489,6 +727,7 @@ const which = process.argv[2] ?? "both";
 if (which === "chrome" || which === "both") await run("chrome");
 if (which === "firefox" || which === "both") await run("firefox");
 server.close();
+mockDaemon.close();
 
 const failed = results.filter((r) => !r.pass);
 console.log(`\n${results.length - failed.length}/${results.length} passed`);

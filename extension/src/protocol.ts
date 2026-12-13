@@ -34,8 +34,11 @@ export type HostMessage =
 			panelEdge: "top" | "bottom";
 			daemonUrl?: string;
 			selection?: FieldSelection;
+			shortcut?: CustomShortcut;
 	  }
 	| { type: "broetchen-sync"; text: string; selection?: FieldSelection }
+	| { type: "broetchen-panel-edge"; edge: "top" | "bottom" }
+	| { type: "broetchen-submit-request" }
 	| { type: "broetchen-focus" };
 
 /// editor iframe -> content script
@@ -45,6 +48,9 @@ export type EditorMessage =
 	| {
 			type: "broetchen-submit";
 			text: string;
+			/// present for rich output: contenteditable targets receive it
+			/// as the text/html paste flavor (gmail-style formatted insert)
+			html?: string;
 			settings: ElementSettings;
 			/// cmd+enter submits while keeping the editor open
 			close: boolean;
@@ -56,7 +62,17 @@ export type EditorMessage =
 				| { mode: "fixed"; minWidth: number; minHeight: number }
 				| { mode: "split"; multiline: boolean };
 	  }
-	| { type: "broetchen-bubble"; text: string };
+	| { type: "broetchen-bubble"; text: string; sticky?: boolean }
+	| { type: "broetchen-bubble-hide" };
+
+/// any-modifier shortcut (hyper keys included), matched manually
+export interface CustomShortcut {
+	code: string;
+	meta: boolean;
+	ctrl: boolean;
+	alt: boolean;
+	shift: boolean;
+}
 
 export interface FieldSelection {
 	anchor: number;

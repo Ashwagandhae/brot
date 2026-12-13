@@ -50,13 +50,48 @@
 		</div>
 		<!-- slate-like: zero-width padding, styles on an inner span, a
 		     focusable inner node under a role=textbox root -->
-		<div class="wrapper" style="background: #383a40">
-			<div id="slate" role="textbox" contenteditable="true" style="outline: none">
+		<div class="wrapper" style="background: rgba(56, 58, 64, 0.5)">
+			<div class="editor_a1b2c3f slateTextArea_9f8e7d" role="textbox" contenteditable="true" style="outline: none">
 				<span style="color: rgb(219, 222, 225); font-style: italic"
 					>​slate hello﻿</span
 				>
 			</div>
 		</div>
+		<!-- slate-like editor that ONLY accepts model-driven paste: raw
+		     dom writes would leave ghost text over its placeholder -->
+		<div class="wrapper">
+			<div id="pastebox" contenteditable="true" role="textbox" style="outline: none; color: #dbdee1">paste draft</div>
+		</div>
+		<script>
+			document.getElementById("pastebox").addEventListener("paste", (e) => {
+				e.preventDefault();
+				// framework-style: prefer the html flavor like gmail does
+				const h = e.clipboardData.getData("text/html");
+				const t = e.clipboardData.getData("text/plain");
+				const sel = window.getSelection();
+				const root = document.getElementById("pastebox");
+				const content = h ? "HTML:" + h : t;
+				if (sel && sel.rangeCount > 0 && !sel.getRangeAt(0).collapsed) {
+					root.textContent = content;
+				} else {
+					root.textContent += content;
+				}
+			});
+		</script>
+		<!-- palette-style field with an aggressive focus trap -->
+		<div class="wrapper">
+			<input id="trapbox" value="trap draft" style="background: #1e1f24; color: #eee; border: none; padding: 8px; width: 300px" />
+		</div>
+		<script>
+			const trap = document.getElementById("trapbox");
+			trap.addEventListener("blur", () => setTimeout(() => trap.focus(), 0));
+		</script>
+		<!-- bottom-of-screen message box (discord/groupme shape) -->
+		<input
+			id="bottombox"
+			value="message text"
+			style="position: fixed; bottom: 4px; left: 40px; width: 420px; background: #383a40; color: #dbdee1; border: none; padding: 10px; font: 15px system-ui"
+		/>
 		<script>
 			// browser extension API shim so the real content script runs here
 			window.__openListeners = [];

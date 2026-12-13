@@ -1,7 +1,13 @@
-import { finder } from "@medv/finder";
-import { ensureContrast, luminance, parseColor } from "./colors";
+import {
+	compositeOver,
+	ensureContrast,
+	luminance,
+	parseColor,
+	type Rgba,
+} from "./colors";
 import {
 	PANEL_STRIP_PX,
+	type CustomShortcut,
 	type EditorMessage,
 	type ElementSettings,
 	type FieldSelection,
@@ -101,18 +107,37 @@ function fieldText(el: Editable): string {
 		.replace(/\n$/, "");
 }
 
-/// zapper-style stable key for "the same part of the UI" across reloads
-function settingsKey(el: Editable): string | null {
-	try {
-		const selector = finder(el, {
-			root: document.body,
-			timeoutMs: 300,
-		});
-		return `broetchen:${location.origin}:${selector}`;
-	} catch {
-		const name = el.getAttribute("name") ?? el.id;
-		return name ? `broetchen:${location.origin}:named:${name}` : null;
+/// zapper-style fingerprint for "the same part of the UI": built only
+/// from signals that survive reloads and re-renders. Framework ids
+/// (react's :r5:) and hashed class suffixes (discord's textArea_bdf0de)
+/// are normalized away; the path of stable tokens up the tree
+/// identifies "the discord message box" rather than one dom node
+function stableToken(el: Element): string {
+	const parts: string[] = [el.tagName.toLowerCase()];
+	for (const attr of ["role", "name", "type", "data-testid", "data-slate-editor", "contenteditable"]) {
+		const v = el.getAttribute(attr);
+		if (v !== null) parts.push(`${attr}=${v}`);
 	}
+	const id = el.id;
+	if (id && !/\d|^:|^radix/.test(id)) parts.push(`#${id}`);
+	const classes = [...el.classList]
+		.map((c) => c.replace(/[_-][a-zA-Z0-9]{5,}$/, ""))
+		.filter((c) => c !== "" && !/\d{3,}/.test(c) && !/^[a-f0-9]{6,}$/i.test(c))
+		.slice(0, 4)
+		.sort();
+	parts.push(...classes.map((c) => `.${c}`));
+	return parts.join("|");
+}
+
+function settingsKey(el: Editable): string | null {
+	const tokens: string[] = [];
+	let node: Element | null = el;
+	for (let depth = 0; node !== null && depth < 6; depth++) {
+		tokens.unshift(stableToken(node));
+		node = node.parentElement;
+	}
+	if (tokens.length === 0) return null;
+	return `broetchen:${location.origin}:${tokens.join(">")}`;
 }
 
 async function loadSettings(el: Editable): Promise<ElementSettings> {
@@ -137,21 +162,35 @@ async function saveSettings(el: Editable, settings: ElementSettings) {
 	}
 }
 
-/// fields are often transparent (e.g. google's search box); walk up to
-/// the first ancestor that actually paints a background
+/// fields are often transparent or sit on translucent layers (discord
+/// tints panels over the app background); composite every painted
+/// layer up the chain until one is opaque, so the editor matches the
+/// pixels the user actually sees
 function resolveBackground(el: Element): string {
+	const layers: Rgba[] = [];
+	let opaque = false;
 	for (
 		let node: Element | null = el;
 		node !== null;
 		node = node.parentElement
 	) {
-		const bg = getComputedStyle(node).backgroundColor;
-		const parsed = parseColor(bg);
-		if (parsed !== null && parsed.a >= 0.5) return bg;
+		const parsed = parseColor(getComputedStyle(node).backgroundColor);
+		if (parsed === null || parsed.a === 0) continue;
+		layers.push(parsed);
+		if (parsed.a >= 0.97) {
+			opaque = true;
+			break;
+		}
 	}
-	// nothing painted anywhere (portal/popout layers): assume dark —
+	// nothing opaque anywhere (portal/popout layers): assume dark —
 	// safer with light text, and real light sites paint backgrounds
-	return "rgb(40, 44, 52)";
+	let result: Rgba = opaque
+		? (layers.pop() as Rgba)
+		: { r: 40, g: 44, b: 52, a: 1 };
+	while (layers.length > 0) {
+		result = compositeOver(layers.pop() as Rgba, result);
+	}
+	return `rgb(${Math.round(result.r)}, ${Math.round(result.g)}, ${Math.round(result.b)})`;
 }
 
 function mimicStyles(el: Editable): MimicStyles {
@@ -170,7 +209,7 @@ function mimicStyles(el: Editable): MimicStyles {
 }
 
 /// write a value so framework-controlled inputs (React etc.) notice
-function writeBack(el: Editable, text: string) {
+function writeBack(el: Editable, text: string, html?: string) {
 	if (el instanceof HTMLTextAreaElement || el instanceof HTMLInputElement) {
 		const proto =
 			el instanceof HTMLTextAreaElement
@@ -186,14 +225,33 @@ function writeBack(el: Editable, text: string) {
 		el.dispatchEvent(new Event("change", { bubbles: true }));
 		return;
 	}
-	// contenteditable (discord, google messages, ...): go through
-	// execCommand so the edit runs the editor framework's beforeinput
-	// pipeline and its model stays consistent
+	// contenteditable (discord, google messages, ...): a synthetic paste
+	// first — model-based editors (slate, lexical, prosemirror) consume
+	// it through their own pipeline whether or not it's trusted — then
+	// execCommand for plain contenteditables, raw dom as a last resort
 	el.focus();
 	document.execCommand("selectAll");
-	const ok = text === ""
-		? document.execCommand("delete")
-		: document.execCommand("insertText", false, text);
+	if (text !== "") {
+		const dt = new DataTransfer();
+		dt.setData("text/plain", text);
+		if (html !== undefined) dt.setData("text/html", html);
+		const ev = new ClipboardEvent("paste", { bubbles: true, cancelable: true });
+		try {
+			if (ev.clipboardData !== dt) {
+				Object.defineProperty(ev, "clipboardData", { value: dt });
+			}
+		} catch {
+			// constructor already carried the payload
+		}
+		el.dispatchEvent(ev);
+		if (ev.defaultPrevented) return;
+	}
+	const ok =
+		text === ""
+			? document.execCommand("delete")
+			: html !== undefined
+				? document.execCommand("insertHTML", false, html)
+				: document.execCommand("insertText", false, text);
 	if (!ok) {
 		el.textContent = text;
 		el.dispatchEvent(new InputEvent("input", { bubbles: true, data: text }));
@@ -203,7 +261,7 @@ function writeBack(el: Editable, text: string) {
 let bubbleEl: HTMLDivElement | null = null;
 let bubbleTimer: number | undefined;
 
-function showBubble(text: string, nearRect: DOMRect) {
+function showBubble(text: string, nearRect: DOMRect, sticky = false) {
 	if (bubbleEl === null) {
 		bubbleEl = document.createElement("div");
 		bubbleEl.className = "broetchen-bubble";
@@ -245,9 +303,13 @@ function showBubble(text: string, nearRect: DOMRect) {
 	bubbleEl.style.top = `${top}px`;
 	bubbleEl.style.opacity = "1";
 	clearTimeout(bubbleTimer);
-	bubbleTimer = window.setTimeout(() => {
-		if (bubbleEl) bubbleEl.style.opacity = "0";
-	}, 1800);
+	// chooser prompts stay until the next keypress resolves them (the
+	// resolution bubbles again, replacing this one)
+	if (!sticky) {
+		bubbleTimer = window.setTimeout(() => {
+			if (bubbleEl) bubbleEl.style.opacity = "0";
+		}, 1800);
+	}
 }
 
 class Overlay {
@@ -288,7 +350,7 @@ class Overlay {
 				break;
 			}
 			case "broetchen-submit": {
-				writeBack(this.el, msg.text);
+				writeBack(this.el, msg.text, msg.html);
 				void saveSettings(this.el, msg.settings);
 				if (msg.close) {
 					this.hide();
@@ -306,14 +368,20 @@ class Overlay {
 				break;
 			}
 			case "broetchen-bubble": {
-				const r = this.el.getBoundingClientRect();
-				// when the command strip sits above the editor, anchor the
-				// bubble above the strip so neither obscures the other
-				const lift = this.panelEdge === "top" ? PANEL_STRIP_PX + 4 : 0;
-				showBubble(
-					msg.text,
-					new DOMRect(r.x, r.y - lift, r.width, r.height),
-				);
+				// anchor to the editor WINDOW (grown, split or plain), not
+				// the field — the strip is inside the window, so above the
+				// window already clears it
+				const r = this.visible
+					? this.iframe.getBoundingClientRect()
+					: this.el.getBoundingClientRect();
+				showBubble(msg.text, r, msg.sticky ?? false);
+				break;
+			}
+			case "broetchen-bubble-hide": {
+				if (bubbleEl !== null) {
+					clearTimeout(bubbleTimer);
+					bubbleEl.style.opacity = "0";
+				}
 				break;
 			}
 			case "broetchen-layout": {
@@ -371,11 +439,19 @@ class Overlay {
 			order.reduce((best, side) =>
 				sides[side].area > sides[best].area ? side : best,
 			);
-		return { ...sides[chosen].pos, width: edW, height: edH };
+		return { ...sides[chosen].pos, width: edW, height: edH, side: chosen };
 	}
 
 	private reposition = () => {
 		if (!this.visible) return;
+		// win the focus war: a trapped page may have re-grabbed before
+		// the guard was in place
+		if (
+			document.activeElement !== this.iframe &&
+			document.activeElement !== document.body
+		) {
+			this.iframe.focus();
+		}
 		const rect = this.el.getBoundingClientRect();
 		let edW = rect.width;
 		let edH = rect.height;
@@ -393,8 +469,10 @@ class Overlay {
 				Math.max(innerHeight - box.height, 0),
 			);
 			const left = Math.max(Math.min(box.left, innerWidth - box.width), 0);
-			// inside the split box the strip hangs below the editor region
-			this.panelEdge = "bottom";
+			// the strip goes on the side AWAY from the field, so the editor
+			// region sits directly against it
+			this.panelEdge = box.side === "top" ? "top" : "bottom";
+			this.syncPanelEdge();
 			this.iframe.style.left = `${left}px`;
 			this.iframe.style.top = `${top}px`;
 			this.iframe.style.width = `${Math.min(box.width, innerWidth)}px`;
@@ -406,6 +484,7 @@ class Overlay {
 		// below it, or above when there is no room; clamp fully on screen
 		const spaceBelow = innerHeight - (edTop + edH);
 		this.panelEdge = spaceBelow >= PANEL_STRIP_PX ? "bottom" : "top";
+		this.syncPanelEdge();
 		let top = this.panelEdge === "bottom" ? edTop : edTop - PANEL_STRIP_PX;
 		const height = edH + PANEL_STRIP_PX;
 		top = Math.min(Math.max(top, 0), Math.max(innerHeight - height, 0));
@@ -437,9 +516,43 @@ class Overlay {
 		}
 	}
 
+	private sentPanelEdge: "top" | "bottom" | null = null;
+
+	/// apps with focus traps (notion calendar's palette, brot-style
+	/// focus reclaimers) yank focus back from the overlay and eat every
+	/// key; while the editor is open, keep their focus handlers from
+	/// seeing our focus steal and enforce it each frame
+	private suppressFocus = (event: Event) => {
+		if (!this.visible) return;
+		if (event.target === this.iframe) return;
+		event.stopImmediatePropagation();
+	};
+
+	private installFocusGuard() {
+		for (const type of ["focusin", "focusout", "focus", "blur"]) {
+			window.addEventListener(type, this.suppressFocus, true);
+		}
+	}
+
+	private removeFocusGuard() {
+		for (const type of ["focusin", "focusout", "focus", "blur"]) {
+			window.removeEventListener(type, this.suppressFocus, true);
+		}
+	}
+
+	/// the iframe's internal strip placement only changes when told;
+	/// without this, flipping panelEdge host-side would misalign the
+	/// editor region by a strip height
+	private syncPanelEdge() {
+		if (!this.initialized || this.sentPanelEdge === this.panelEdge) return;
+		this.sentPanelEdge = this.panelEdge;
+		this.post({ type: "broetchen-panel-edge", edge: this.panelEdge });
+	}
+
 	private show() {
 		if (!this.visible) return;
 		this.iframe.style.display = "block";
+		this.installFocusGuard();
 		this.reposition();
 		// focusing into a display: none iframe is a no-op, so the editor's
 		// own focus call during init did nothing; focus again now that the
@@ -453,6 +566,14 @@ class Overlay {
 	private initialized = false;
 
 	private async initMessage(text: string): Promise<HostMessage> {
+		let daemonUrl: string | undefined;
+		try {
+			const stored = await browser.storage.local.get("broetchen:daemonUrl");
+			const v = stored["broetchen:daemonUrl"];
+			if (typeof v === "string") daemonUrl = v;
+		} catch {
+			// storage unavailable: use the editor's default
+		}
 		const styles = mimicStyles(this.el);
 		// matching schemes on the element and the embedded root keep the
 		// iframe's transparent regions transparent
@@ -465,10 +586,17 @@ class Overlay {
 			singleLine: this.el instanceof HTMLInputElement,
 			panelEdge: this.panelEdge,
 			selection: fieldSelection(this.el) ?? undefined,
+			shortcut: customShortcut ?? undefined,
+			daemonUrl,
 		};
 	}
 
+	requestSubmit() {
+		this.post({ type: "broetchen-submit-request" });
+	}
+
 	hide() {
+		this.removeFocusGuard();
 		this.layout = null;
 		this.visible = false;
 		this.iframe.style.display = "none";
@@ -489,6 +617,11 @@ const overlays = new WeakMap<Editable, Overlay>();
 let activeOverlay: Overlay | null = null;
 
 function openForFocused() {
+	// the shortcut doubles as submit while the editor is open
+	if (activeOverlay?.isVisible()) {
+		activeOverlay.requestSubmit();
+		return;
+	}
 	const active = document.activeElement;
 	const el = isEditable(active) ? normalizeTarget(active) : active;
 	if (!isEditable(el)) {
@@ -517,14 +650,6 @@ browser.runtime.onMessage.addListener((msg: { type?: string }) => {
 /// command shortcuts at two modifiers, so hyper-style keys (e.g. a
 /// raycast super key) only work matched here; configured via the
 /// extension's options page
-interface CustomShortcut {
-	code: string;
-	meta: boolean;
-	ctrl: boolean;
-	alt: boolean;
-	shift: boolean;
-}
-
 let customShortcut: CustomShortcut | null = null;
 
 async function loadShortcut() {
