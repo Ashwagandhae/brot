@@ -104,8 +104,12 @@ helix({
 });
 ```
 
-Modes: `normal`, `goto`, `match`, `space`, `view`, `copy`, `paste`,
-`pasteBefore`, `history`.
+Modes: `insert`, `normal`, `goto`, `match`, `space`, `view`, `copy`,
+`paste`, `pasteBefore`, `history`. Insert-mode bindings stay in insert
+mode by default (`exitMode: true` leaves to normal first) and ignore
+`checkpoint` — the running insert session already groups their edits.
+A key like `"Mod-Enter"` bound in both `insert` and `normal` gives a
+submit action that works mid-typing and from normal mode.
 
 ### Scrolloff
 

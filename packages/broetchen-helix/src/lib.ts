@@ -2690,6 +2690,7 @@ export type HelixBinding =
 
 export type HelixBindings = Partial<
 	Record<
+		| "insert"
 		| "normal"
 		| "goto"
 		| "match"
@@ -2718,6 +2719,19 @@ function adaptBinding(binding: Exclude<HelixBinding, null>) {
 	return descriptor.checkpoint ? { checkpoint: true as const, command } : command;
 }
 
+/// insert-mode commands are plain functions: checkpoint is implicit in
+/// the running insert session, and exitMode defaults to false (keep
+/// typing); true leaves to normal first
+function adaptInsertBinding(binding: Exclude<HelixBinding, null>) {
+	const descriptor = typeof binding === "function" ? { run: binding } : binding;
+	return (view: ViewLike) => {
+		if (descriptor.exitMode === true) {
+			view.dispatch({ effects: MODE_EFF.NORMAL });
+		}
+		descriptor.run(view, { count: 1 });
+	};
+}
+
 const helixKeymap = (options: Options) => {
 	const records = helixCommandBindings(options);
 	for (const [modeName, overrides] of Object.entries(options.bindings ?? {})) {
@@ -2727,7 +2741,11 @@ const helixKeymap = (options: Options) => {
 			if (binding === null) {
 				delete record[key];
 			} else {
-				record[key] = adaptBinding(binding) as (typeof record)[string];
+				record[key] = (
+					modeName === "insert"
+						? adaptInsertBinding(binding)
+						: adaptBinding(binding)
+				) as (typeof record)[string];
 			}
 		}
 	}
