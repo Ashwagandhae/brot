@@ -76,3 +76,14 @@ wasm-friendly CSP lives there, not in the page. `editor.html` runs the
 CodeMirror editor built from the broetchen packages and talks to the
 parent via postMessage (`src/protocol.ts`). The daemon previewer
 mirrors brot's, over fetch (`POST /message`).
+
+## Testing
+
+`npm test` builds and runs `test/run.mjs`: an end-to-end matrix against
+the built bundle in Chrome and Firefox (`node test/run.mjs chrome` for
+one engine; firefox needs `npx playwright install firefox` once). It
+drives the real content script through a browser-API shim —
+keyboard-only, no synthetic clicks — covering focus handoff, all submit
+paths, mode/output switching, settings persistence, buffer history,
+contenteditable write-back, the custom shortcut, visual contracts
+(schemes, panels, selection vars) and the daemon-free conversions.

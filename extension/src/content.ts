@@ -142,6 +142,7 @@ let bubbleTimer: number | undefined;
 function showBubble(text: string, nearRect: DOMRect) {
 	if (bubbleEl === null) {
 		bubbleEl = document.createElement("div");
+		bubbleEl.className = "broetchen-bubble";
 		bubbleEl.style.cssText = `position: fixed; z-index: ${Z_INDEX};
 			padding: 6px 12px; border-radius: 6px; background: #282C34ee;
 			color: #e0e4ef; font: 13px system-ui, sans-serif; pointer-events: none;
@@ -269,8 +270,10 @@ class Overlay {
 		this.reposition();
 		// focusing into a display: none iframe is a no-op, so the editor's
 		// own focus call during init did nothing; focus again now that the
-		// frame is visible — the element first, then the editor inside
+		// frame is visible — element, frame window (firefox needs this
+		// when several overlays exist), then the editor inside
 		this.iframe.focus();
+		this.iframe.contentWindow?.focus();
 		this.post({ type: "broetchen-focus" });
 	}
 
@@ -295,7 +298,9 @@ class Overlay {
 		this.visible = false;
 		this.iframe.style.display = "none";
 		if (this.rafId !== undefined) cancelAnimationFrame(this.rafId);
-		this.el.focus();
+		// a slow async submit must not steal focus from an overlay the
+		// user opened meanwhile
+		if (activeOverlay === this) this.el.focus();
 	}
 
 	isVisible() {

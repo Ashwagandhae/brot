@@ -1,0 +1,18 @@
+<!doctype html>
+<html>
+	<body>
+		<iframe
+			id="ed"
+			src="/editor.html"
+			style="width: 800px; height: 328px; border: 1px solid #888"
+		></iframe>
+		<script>
+			window.received = [];
+			window.addEventListener("message", (e) => {
+				window.received.push(e.data);
+			});
+			window.sendToEditor = (msg) =>
+				document.getElementById("ed").contentWindow.postMessage(msg, "*");
+		</script>
+	</body>
+</html>

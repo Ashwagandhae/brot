@@ -5,8 +5,9 @@
 	"type": "module",
 	"scripts": {
 		"build": "vite build && vite build -c vite.content.config.ts && vite build -c vite.background.config.ts && node copy-manifest.mjs",
-		"package": "npm run build && rm -f broetchen.xpi && cd dist && zip -qr ../broetchen.xpi . && cd .. && echo 'broetchen.xpi ready — install via about:addons > gear > Install Add-on From File'",
-		"check": "tsc --noEmit"
+		"package": "npm run build && rm -f broetchen.xpi && cd dist && zip -qr ../broetchen.xpi . && cd .. && echo 'broetchen.xpi ready \u2014 install via about:addons > gear > Install Add-on From File'",
+		"check": "tsc --noEmit",
+		"test": "npm run build && node test/run.mjs"
 	},
 	"dependencies": {
 		"@codemirror/theme-one-dark": "^6.1.3",
@@ -22,6 +23,7 @@
 		"@types/firefox-webext-browser": "^120.0.4",
 		"typescript": "^5.6.0",
 		"vite": "^6.0.0",
-		"vite-plugin-wasm": "^3.3.0"
+		"vite-plugin-wasm": "^3.3.0",
+		"playwright": "1.57.0"
 	}
 }

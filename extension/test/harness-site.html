@@ -1,0 +1,88 @@
+<!doctype html>
+<html>
+	<head>
+		<style>
+			:root {
+				color-scheme: dark;
+			}
+			body {
+				background: #0d1117;
+				color: #f0f6fc;
+				font: 14px system-ui;
+				padding: 40px;
+			}
+			.wrapper {
+				background: #151b23;
+				border-radius: 6px;
+				padding: 8px;
+				width: 700px;
+				margin-bottom: 20px;
+			}
+			textarea,
+			input {
+				background: transparent;
+				color: #f0f6fc;
+				border: 1px solid #3d444d;
+				width: 100%;
+				font: 15px -apple-system;
+				box-sizing: border-box;
+			}
+			textarea {
+				height: 110px;
+			}
+			#msg {
+				background: #383a40;
+				border-radius: 8px;
+				padding: 12px;
+				min-height: 22px;
+				outline: none;
+			}
+		</style>
+	</head>
+	<body>
+		<div class="wrapper"><input id="title" value="issue title text" /></div>
+		<div class="wrapper">
+			<textarea id="ta" autofocus>github issue draft</textarea>
+		</div>
+		<div class="wrapper">
+			<div id="msg" contenteditable="true">discord draft</div>
+		</div>
+		<script>
+			// browser extension API shim so the real content script runs here
+			window.__openListeners = [];
+			window.__stored = {};
+			window.browser = {
+				runtime: {
+					getURL: (p) => location.origin + "/" + p,
+					onMessage: {
+						addListener: (fn) => window.__openListeners.push(fn),
+					},
+				},
+				storage: {
+					local: {
+						get: async (k) =>
+							k in window.__stored ? { [k]: window.__stored[k] } : {},
+						set: async (obj) => {
+							Object.assign(window.__stored, obj);
+						},
+						remove: async (k) => {
+							delete window.__stored[k];
+						},
+					},
+					onChanged: { addListener: (fn) => (window.__storageListener = fn) },
+				},
+			};
+			window.openBroetchen = () =>
+				window.__openListeners.forEach((fn) => fn({ type: "broetchen-open" }));
+			window.submissions = [];
+			for (const id of ["title", "ta"]) {
+				document
+					.getElementById(id)
+					.addEventListener("input", (e) =>
+						window.submissions.push([id, e.target.value]),
+					);
+			}
+		</script>
+		<script src="/content.js"></script>
+	</body>
+</html>

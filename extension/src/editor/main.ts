@@ -11,6 +11,7 @@ import { EditorView, keymap } from "@codemirror/view";
 import {
 	commands,
 	helix,
+	helixModeInfo,
 	helixSelectionLayers,
 	type HelixBinding,
 	type HelixModeColors,
@@ -59,7 +60,6 @@ const OUTPUT_LABELS: Record<OutputMode, string> = {
 
 let view: EditorView | null = null;
 let currentStyles: MimicStyles | null = null;
-let colorScheme: "light" | "dark" = "dark";
 let inputMode: InputMode = "raw";
 let outputMode: OutputMode = "text";
 let singleLine = false;
@@ -150,7 +150,9 @@ function openOutputChooser() {
 		bubble("raw input mode always outputs raw text");
 		return;
 	}
-	bubble("output? space=rich  m=markdown  h=html  t=typst");
+	bubble(
+		`output: ${OUTPUT_LABELS[outputMode]} — space=rich m=markdown h=html t=typst esc=keep`,
+	);
 	const close = () => {
 		view?.dispatch({ effects: chooserCompartment.reconfigure([]) });
 	};
@@ -349,7 +351,6 @@ function createEditor(init: Extract<HostMessage, { type: "broetchen-init" }>) {
 	if (init.daemonUrl !== undefined) setDaemonUrl(init.daemonUrl);
 	document.documentElement.style.colorScheme = init.styles.colorScheme;
 	currentStyles = init.styles;
-	colorScheme = init.styles.colorScheme;
 	inputMode = init.settings.inputMode;
 	outputMode = init.settings.outputMode;
 	singleLine = init.singleLine;
@@ -369,13 +370,28 @@ function createEditor(init: Extract<HostMessage, { type: "broetchen-init" }>) {
 	document.head.appendChild(panelStyle);
 
 	const submit_ = { run: () => void submit() };
-	// enter submits from normal mode always, from insert mode only in
-	// single-line fields (multiline insert needs cmd+enter)
+	// enter/escape submit only in PLAIN normal mode: helix's select mode
+	// shares the normal binding record, so a bindings-level override
+	// would leak into select and swallow its escape; a mode-guarded
+	// keymap falls through everywhere else
+	const submitInPlainNormal = Prec.high(
+		keymap.of(
+			["Escape", "Enter"].map((key) => ({
+				key,
+				run: (v: EditorView) => {
+					const info = helixModeInfo(v.state);
+					if (info?.major === "normal" && info.minor === null) {
+						void submit();
+						return true;
+					}
+					return false;
+				},
+			})),
+		),
+	);
 	const submitBindings: { insert: Record<string, HelixBinding>; normal: Record<string, HelixBinding> } = {
 		normal: {
-			Enter: { ...submit_, checkpoint: true },
 			"Mod-Enter": { ...submit_, checkpoint: true },
-			Escape: { ...submit_, checkpoint: true },
 		},
 		insert: {
 			"Mod-Enter": { ...submit_, exitMode: true },
@@ -390,6 +406,7 @@ function createEditor(init: Extract<HostMessage, { type: "broetchen-init" }>) {
 			// style-mod gives earliest-mounted modules priority, so these
 			// base-mounted themes beat everything the rich compartment
 			// mounts later (the typst theme's fonts, sizes, layout, --hx-*)
+			submitInPlainNormal,
 			mimicTheme(init.styles),
 			contentFontCompartment.of(rawContentFont(init.styles)),
 			richLayoutReset,
@@ -463,6 +480,9 @@ window.addEventListener("message", (event: MessageEvent) => {
 	if (msg.type === "broetchen-init") {
 		createEditor(msg);
 	} else if (msg.type === "broetchen-focus") {
+		// firefox: focusing the editor inside the frame isn't enough to
+		// route keys after a hide/show cycle; claim window focus too
+		window.focus();
 		view?.focus();
 	} else if (msg.type === "broetchen-sync") {
 		if (view === null) return;
