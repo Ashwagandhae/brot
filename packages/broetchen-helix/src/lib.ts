@@ -2508,7 +2508,13 @@ function drawCursorMark(selection: EditorSelection, doc: Text) {
 
 		const line = doc.lineAt(headSel.head);
 
-		if (headSel.from !== doc.length && line.to !== headSel.from) {
+		// a changes-only transaction can map a widened block cursor to a
+		// collapsed range; an empty mark decoration would throw
+		if (
+			headSel.from !== doc.length &&
+			line.to !== headSel.from &&
+			headSel.head !== headSel.anchor
+		) {
 			decorations.push(
 				(primary ? cursorMarkPrimary : cursorMark).range(
 					headSel.head,

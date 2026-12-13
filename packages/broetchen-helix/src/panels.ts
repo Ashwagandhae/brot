@@ -699,7 +699,17 @@ export class CommandPanel implements Panel {
 		}
 
 		requestAnimationFrame(() => {
-			this.view.focus();
+			// refocus the editor only when focus didn't deliberately move
+			// elsewhere: a prompt closed by a click into another pane must
+			// not steal focus back from it
+			const active = document.activeElement;
+			if (
+				active === null ||
+				active === document.body ||
+				this.view.dom.contains(active)
+			) {
+				this.view.focus();
+			}
 		});
 		this.updateVisibility();
 	}
