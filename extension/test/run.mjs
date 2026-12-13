@@ -177,7 +177,7 @@ async function run(engine) {
 	await page.keyboard.press("o");
 	await page.waitForTimeout(250);
 	let bub = await lastBubble(page);
-	check(engine, "chooser names current output", bub !== null && bub.startsWith("output: rich"), bub ?? "");
+	check(engine, "chooser names current output", bub !== null && bub.startsWith("out: rich"), bub ?? "");
 	await page.keyboard.press("Escape");
 	await page.waitForTimeout(200);
 	bub = await lastBubble(page);
@@ -188,7 +188,7 @@ async function run(engine) {
 	await page.keyboard.press("m");
 	await page.waitForTimeout(200);
 	bub = await lastBubble(page);
-	check(engine, "chooser picks markdown", bub === "output: markdown", bub ?? "");
+	check(engine, "chooser picks markdown", bub === "out: md", bub ?? "");
 
 	// F: submit saves settings per element fingerprint (the markdown
 	// conversion loads pandoc's wasm cold, so poll rather than sleep)

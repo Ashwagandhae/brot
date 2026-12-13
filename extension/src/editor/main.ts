@@ -56,10 +56,10 @@ function send(msg: EditorMessage) {
 
 const OUTPUT_LABELS: Record<OutputMode, string> = {
 	text: "raw text",
-	rich: "rich (html → text)",
-	markdown: "markdown",
+	rich: "rich",
+	markdown: "md",
 	html: "html",
-	typst: "typst source",
+	typst: "typ",
 };
 
 let view: EditorView | null = null;
@@ -122,7 +122,7 @@ async function setInputMode(mode: InputMode) {
 				),
 			],
 		});
-		bubble("input mode: raw text");
+		bubble("in: raw");
 	} else {
 		// probe afresh on every switch: the daemon may have been started
 		// (or stopped) since the last time this editor looked
@@ -134,29 +134,23 @@ async function setInputMode(mode: InputMode) {
 				contentFontCompartment.reconfigure([]),
 			],
 		});
-		bubble(
-			daemonUp
-				? "input mode: rich typst"
-				: "input mode: rich typst (no daemon — previews off)",
-		);
+		bubble(daemonUp ? "in: typst" : "in: typst (no daemon)");
 	}
 }
 
 function setOutputMode(mode: OutputMode) {
 	outputMode = mode;
-	bubble(`output: ${OUTPUT_LABELS[mode]}`);
+	bubble(`out: ${OUTPUT_LABELS[mode]}`);
 }
 
 /// `space o` chooser: capture exactly one key for the output mode
 function openOutputChooser() {
 	if (view === null) return;
 	if (inputMode === "raw") {
-		bubble("raw input mode always outputs raw text");
+		bubble("raw");
 		return;
 	}
-	bubble(
-		`output: ${OUTPUT_LABELS[outputMode]} — space=rich m=markdown h=html t=typst esc=keep`,
-	);
+	bubble(`out: ${OUTPUT_LABELS[outputMode]} — space=rich m=md h=html t=typ`);
 	const close = () => {
 		view?.dispatch({ effects: chooserCompartment.reconfigure([]) });
 	};
@@ -228,7 +222,7 @@ async function outputText(): Promise<string> {
 		}
 		return outputMode === "html" ? html : htmlToPlainText(html);
 	} catch {
-		bubble("conversion failed — submitting typst source");
+		bubble("conversion failed — submitting typst");
 		return doc;
 	}
 }
@@ -289,7 +283,7 @@ function requestSplit(v: EditorView) {
 
 /// space w chooser: capture exactly one key for the window layout
 function openWindowChooser(v: EditorView) {
-	bubble("window: w=grow/shrink  v=split view  esc=keep");
+	bubble("window: w=grow v=split");
 	const close = () => {
 		v.dispatch({ effects: chooserCompartment.reconfigure([]) });
 	};
@@ -512,7 +506,10 @@ function createEditor(init: Extract<HostMessage, { type: "broetchen-init" }>) {
 		},
 	]);
 	const submitKeep = { run: () => void submit(false) };
-	const submitBindings: { insert: Record<string, HelixBinding>; normal: Record<string, HelixBinding> } = {
+	const submitBindings: {
+		insert: Record<string, HelixBinding>;
+		normal: Record<string, HelixBinding>;
+	} = {
 		normal: {
 			"Mod-Enter": { ...submitKeep, checkpoint: true },
 		},
