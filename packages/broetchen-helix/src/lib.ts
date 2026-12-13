@@ -3423,6 +3423,12 @@ export function helix(options: Options = {}): Extension {
 			".cm-hx-block-cursor span.cm-hx-cursor span": {
 				color: "var(--hx-cursor-fg)",
 			},
+			// without codemirror's drawSelection the browser paints its
+			// native selection color over the helix layers (and over the
+			// inverted block-cursor char); retint it with the helix color
+			"::selection": {
+				backgroundColor: "var(--hx-sel)",
+			},
 			".cm-hx-selection": {
 				backgroundColor: "var(--hx-sel)",
 			},
