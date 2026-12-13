@@ -1,5 +1,6 @@
 import "@fontsource-variable/jetbrains-mono";
 import { closeBrackets } from "@codemirror/autocomplete";
+import { insertNewline } from "@codemirror/commands";
 import { bracketMatching, syntaxHighlighting } from "@codemirror/language";
 import {
 	Compartment,
@@ -234,13 +235,13 @@ async function outputText(): Promise<string> {
 
 let submitting = false;
 
-async function submit() {
+async function submit(close = true) {
 	if (view === null || submitting) return;
 	submitting = true;
 	try {
 		const text = await outputText();
 		lastSubmitted = view.state.doc.toString();
-		send({ type: "broetchen-submit", text, settings: settings() });
+		send({ type: "broetchen-submit", text, settings: settings(), close });
 	} finally {
 		submitting = false;
 	}
@@ -264,14 +265,65 @@ function closeWithoutSubmit() {
 	send({ type: "broetchen-close" });
 }
 
-/// space w: grow the window to at least 30 mono lines by 50 mono chars
-function requestExpand(v: EditorView) {
+/// space w f: grow the window to at least 30 mono lines by 50 chars
+function requestFixed(v: EditorView) {
 	const styles = getComputedStyle(v.scrollDOM);
 	const padX = parseFloat(styles.paddingLeft) + parseFloat(styles.paddingRight);
 	send({
-		type: "broetchen-expand",
-		minWidth: Math.ceil(50 * v.defaultCharacterWidth + padX + 16),
-		minHeight: Math.ceil(30 * v.defaultLineHeight + 8),
+		type: "broetchen-layout",
+		layout: {
+			mode: "fixed",
+			minWidth: Math.ceil(50 * v.defaultCharacterWidth + padX + 16),
+			minHeight: Math.ceil(30 * v.defaultLineHeight + 8),
+		},
+	});
+}
+
+/// space w v: split view beside the field so both stay visible
+function requestSplit(v: EditorView) {
+	send({
+		type: "broetchen-layout",
+		layout: { mode: "split", multiline: v.state.doc.lines > 1 },
+	});
+}
+
+/// space w chooser: capture exactly one key for the window layout
+function openWindowChooser(v: EditorView) {
+	bubble("window: w=grow/shrink  v=split view  esc=keep");
+	const close = () => {
+		v.dispatch({ effects: chooserCompartment.reconfigure([]) });
+	};
+	v.dispatch({
+		effects: chooserCompartment.reconfigure(
+			Prec.highest(
+				keymap.of([
+					{
+						key: "w",
+						run: () => {
+							close();
+							requestFixed(v);
+							return true;
+						},
+					},
+					{
+						key: "v",
+						run: () => {
+							close();
+							requestSplit(v);
+							return true;
+						},
+					},
+					{
+						key: "Escape",
+						run: () => {
+							close();
+							bubble("window unchanged");
+							return true;
+						},
+					},
+				]),
+			),
+		),
 	});
 }
 
@@ -293,6 +345,14 @@ const richLayoutReset = EditorView.theme({
 	"&": { maxWidth: "none", margin: "0" },
 	".cm-content": { padding: "4px 0" },
 	".cm-line": { padding: "0 2px 0 6px" },
+	// heading glyphs inherit size and color from the cm-heading-N
+	// wrapper: the highlighter spans inside would otherwise clamp the
+	// size back to --font-size and tint the text with whichever
+	// highlight style happens to win the stylesheet order that build
+	".cm-heading-text span": {
+		fontSize: "inherit !important",
+		color: "inherit !important",
+	},
 });
 
 /// helix cursor/selection colors adapted to the field: the hue stays
@@ -357,6 +417,11 @@ function mimicTheme(styles: MimicStyles): Extension {
 		},
 		".cm-content": {
 			caretColor: styles.color,
+			// unitless ratio keeps line boxes identical across raw/rich
+			// (no layout shift on space i) while headings still scale
+			...(lineHeightRatio(styles) !== null
+				? { lineHeight: String(lineHeightRatio(styles)) }
+				: {}),
 		},
 		"&.cm-focused .cm-cursor": {
 			borderLeftColor: styles.color,
@@ -367,12 +432,18 @@ function mimicTheme(styles: MimicStyles): Extension {
 /// raw mode styles the content like the field; rich mode removes this
 /// so brot's typst theme owns the content (mono base, prose opts into
 /// --font-prop), avoiding same-property ordering fights entirely
+function lineHeightRatio(styles: MimicStyles): number | null {
+	const lh = parseFloat(styles.lineHeight);
+	const fs = parseFloat(styles.fontSize);
+	if (!Number.isFinite(lh) || !Number.isFinite(fs) || fs <= 0) return null;
+	return lh / fs;
+}
+
 function rawContentFont(styles: MimicStyles): Extension {
 	return EditorView.theme({
 		".cm-content": {
 			fontFamily: styles.fontFamily,
 			fontSize: styles.fontSize,
-			lineHeight: styles.lineHeight === "normal" ? "1.4" : styles.lineHeight,
 		},
 	});
 }
@@ -430,13 +501,23 @@ function createEditor(init: Extract<HostMessage, { type: "broetchen-init" }>) {
 				return insertNewlineContinueTypstList(v);
 			},
 		},
+		{
+			// a newline that never submits, even in single-line fields'
+			// submit-on-enter insert mode
+			key: "Shift-Enter",
+			run: (v: EditorView) => {
+				if (helixModeInfo(v.state)?.major !== "insert") return false;
+				return insertNewline(v);
+			},
+		},
 	]);
+	const submitKeep = { run: () => void submit(false) };
 	const submitBindings: { insert: Record<string, HelixBinding>; normal: Record<string, HelixBinding> } = {
 		normal: {
-			"Mod-Enter": { ...submit_, checkpoint: true },
+			"Mod-Enter": { ...submitKeep, checkpoint: true },
 		},
 		insert: {
-			"Mod-Enter": { ...submit_, exitMode: true },
+			"Mod-Enter": { ...submitKeep, exitMode: false },
 			...(init.singleLine ? { Enter: { ...submit_, exitMode: true } } : {}),
 		},
 	};
@@ -480,7 +561,7 @@ function createEditor(init: Extract<HostMessage, { type: "broetchen-init" }>) {
 					space: {
 						i: () => void setInputMode(inputMode === "raw" ? "rich" : "raw"),
 						o: () => openOutputChooser(),
-						w: (v) => requestExpand(v as EditorView),
+						w: (v) => openWindowChooser(v as EditorView),
 					},
 				},
 			}),
@@ -488,8 +569,8 @@ function createEditor(init: Extract<HostMessage, { type: "broetchen-init" }>) {
 				{
 					name: "w",
 					aliases: ["write"],
-					help: "submit to the page",
-					handler: () => void submit(),
+					help: "submit to the page without closing",
+					handler: () => void submit(false),
 				},
 				{
 					name: "q",

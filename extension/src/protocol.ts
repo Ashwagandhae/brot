@@ -42,9 +42,20 @@ export type HostMessage =
 export type EditorMessage =
 	| { type: "broetchen-ready" }
 	| { type: "broetchen-view-ready" }
-	| { type: "broetchen-submit"; text: string; settings: ElementSettings }
+	| {
+			type: "broetchen-submit";
+			text: string;
+			settings: ElementSettings;
+			/// cmd+enter submits while keeping the editor open
+			close: boolean;
+	  }
 	| { type: "broetchen-close" }
-	| { type: "broetchen-expand"; minWidth: number; minHeight: number }
+	| {
+			type: "broetchen-layout";
+			layout:
+				| { mode: "fixed"; minWidth: number; minHeight: number }
+				| { mode: "split"; multiline: boolean };
+	  }
 	| { type: "broetchen-bubble"; text: string };
 
 export interface FieldSelection {

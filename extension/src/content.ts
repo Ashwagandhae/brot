@@ -276,7 +276,15 @@ class Overlay {
 			case "broetchen-submit": {
 				writeBack(this.el, msg.text);
 				void saveSettings(this.el, msg.settings);
-				this.hide();
+				if (msg.close) {
+					this.hide();
+				} else if (activeOverlay === this) {
+					// submit-and-keep-editing: the write-back may have moved
+					// focus (contenteditable); reclaim it
+					this.iframe.focus();
+					this.iframe.contentWindow?.focus();
+					this.post({ type: "broetchen-focus" });
+				}
 				break;
 			}
 			case "broetchen-close": {
@@ -294,8 +302,12 @@ class Overlay {
 				);
 				break;
 			}
-			case "broetchen-expand": {
-				this.expanded = { width: msg.minWidth, height: msg.minHeight };
+			case "broetchen-layout": {
+				// space w w toggles: growing while already grown shrinks back
+				this.layout =
+					msg.layout.mode === "fixed" && this.layout?.mode === "fixed"
+						? null
+						: msg.layout;
 				break;
 			}
 		}
@@ -305,17 +317,77 @@ class Overlay {
 		this.iframe.contentWindow?.postMessage(msg, EDITOR_ORIGIN);
 	}
 
-	private expanded: { width: number; height: number } | null = null;
+	private layout:
+		| { mode: "fixed"; minWidth: number; minHeight: number }
+		| { mode: "split"; multiline: boolean }
+		| null = null;
+
+	/// split view: place the editor beside the field so both stay
+	/// visible, at the field's own size, re-evaluated as the field moves
+	private splitPosition(rect: DOMRect, multiline: boolean) {
+		const edW = rect.width;
+		const edH = rect.height + PANEL_STRIP_PX;
+		const sides = {
+			top: {
+				fits: rect.top >= edH,
+				area: Math.max(rect.top, 0) * innerWidth,
+				pos: { left: rect.left, top: rect.top - edH },
+			},
+			bottom: {
+				fits: innerHeight - rect.bottom >= edH,
+				area: Math.max(innerHeight - rect.bottom, 0) * innerWidth,
+				pos: { left: rect.left, top: rect.bottom },
+			},
+			left: {
+				fits: rect.left >= edW,
+				area: Math.max(rect.left, 0) * innerHeight,
+				pos: { left: rect.left - edW, top: rect.top },
+			},
+			right: {
+				fits: innerWidth - rect.right >= edW,
+				area: Math.max(innerWidth - rect.right, 0) * innerHeight,
+				pos: { left: rect.right, top: rect.top },
+			},
+		};
+		const order: (keyof typeof sides)[] = multiline
+			? ["left", "right", "top", "bottom"]
+			: ["top", "bottom", "left", "right"];
+		const chosen =
+			order.find((side) => sides[side].fits) ??
+			order.reduce((best, side) =>
+				sides[side].area > sides[best].area ? side : best,
+			);
+		return { ...sides[chosen].pos, width: edW, height: edH };
+	}
 
 	private reposition = () => {
 		if (!this.visible) return;
 		const rect = this.el.getBoundingClientRect();
-		// space w can grow the editor region beyond the field: rightward,
-		// and upward unless the viewport lacks room above
-		const edW = Math.max(rect.width, this.expanded?.width ?? 0);
-		const edH = Math.max(rect.height, this.expanded?.height ?? 0);
-		const growUp = rect.bottom - edH >= 0;
-		const edTop = growUp ? rect.bottom - edH : rect.top;
+		let edW = rect.width;
+		let edH = rect.height;
+		let edTop = rect.top;
+		let edLeft = rect.left;
+		if (this.layout?.mode === "fixed") {
+			// grow rightward, and upward unless the viewport lacks room
+			edW = Math.max(edW, this.layout.minWidth);
+			edH = Math.max(edH, this.layout.minHeight);
+			edTop = rect.bottom - edH >= 0 ? rect.bottom - edH : rect.top;
+		} else if (this.layout?.mode === "split") {
+			const box = this.splitPosition(rect, this.layout.multiline);
+			let top = Math.min(
+				Math.max(box.top, 0),
+				Math.max(innerHeight - box.height, 0),
+			);
+			const left = Math.max(Math.min(box.left, innerWidth - box.width), 0);
+			// inside the split box the strip hangs below the editor region
+			this.panelEdge = "bottom";
+			this.iframe.style.left = `${left}px`;
+			this.iframe.style.top = `${top}px`;
+			this.iframe.style.width = `${Math.min(box.width, innerWidth)}px`;
+			this.iframe.style.height = `${box.height}px`;
+			this.rafId = requestAnimationFrame(this.reposition);
+			return;
+		}
 		// the strip for the command line sits outside the editor's box,
 		// below it, or above when there is no room; clamp fully on screen
 		const spaceBelow = innerHeight - (edTop + edH);
@@ -323,7 +395,7 @@ class Overlay {
 		let top = this.panelEdge === "bottom" ? edTop : edTop - PANEL_STRIP_PX;
 		const height = edH + PANEL_STRIP_PX;
 		top = Math.min(Math.max(top, 0), Math.max(innerHeight - height, 0));
-		const left = Math.max(Math.min(rect.left, innerWidth - edW), 0);
+		const left = Math.max(Math.min(edLeft, innerWidth - edW), 0);
 		this.iframe.style.left = `${left}px`;
 		this.iframe.style.top = `${top}px`;
 		this.iframe.style.width = `${Math.min(edW, innerWidth)}px`;
@@ -383,7 +455,7 @@ class Overlay {
 	}
 
 	hide() {
-		this.expanded = null;
+		this.layout = null;
 		this.visible = false;
 		this.iframe.style.display = "none";
 		if (this.rafId !== undefined) cancelAnimationFrame(this.rafId);

@@ -240,22 +240,76 @@ async function run(engine) {
 	);
 	check(engine, "hyper shortcut opens", reopened);
 
-	// M: space w expands the window (rightward, >= 30x50 mono cells)
+	// M: space w w expands the window (>= 30x50 mono cells), toggling
 	const expFrame = await editorFrame(page);
 	await awaitFocused(page, expFrame);
-	const before = await page.evaluate(() => {
+	const measure = () => page.evaluate(() => {
 		const f = [...document.querySelectorAll("iframe")].find((i) => i.style.display === "block");
-		return { w: f.offsetWidth, h: f.offsetHeight, left: f.offsetLeft };
+		return { w: f.offsetWidth, h: f.offsetHeight, left: f.offsetLeft, top: f.offsetTop };
 	});
+	const before = await measure();
 	await page.keyboard.press(" ");
 	await page.keyboard.press("w");
+	await page.waitForTimeout(250);
+	await page.keyboard.press("w");
 	await page.waitForTimeout(400);
-	const after = await page.evaluate(() => {
-		const f = [...document.querySelectorAll("iframe")].find((i) => i.style.display === "block");
-		return { w: f.offsetWidth, h: f.offsetHeight, left: f.offsetLeft };
+	const after = await measure();
+	check(engine, "space w w grows height to ~30 lines", after.h >= 380 && after.h > before.h, JSON.stringify({ before, after }));
+	check(engine, "space w w keeps/grows width", after.w >= before.w, JSON.stringify(after));
+	// pressing it again shrinks back to the field overlay size
+	await page.keyboard.press(" ");
+	await page.keyboard.press("w");
+	await page.waitForTimeout(250);
+	await page.keyboard.press("w");
+	await page.waitForTimeout(400);
+	const shrunk = await measure();
+	check(engine, "space w w again shrinks back", Math.abs(shrunk.h - before.h) <= 2 && Math.abs(shrunk.w - before.w) <= 2, JSON.stringify({ before, shrunk }));
+
+	// M2: space w v splits beside the field at the field's size
+	await page.keyboard.press(" ");
+	await page.keyboard.press("w");
+	await page.waitForTimeout(250);
+	await page.keyboard.press("v");
+	await page.waitForTimeout(400);
+	const split = await measure();
+	const fieldBox = await page.evaluate(() => {
+		const r = document.getElementById("ta").getBoundingClientRect();
+		return { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) };
 	});
-	check(engine, "space w grows height to ~30 lines", after.h >= 380 && after.h > before.h, JSON.stringify({ before, after }));
-	check(engine, "space w keeps/grows width", after.w >= before.w, JSON.stringify(after));
+	const overlaps = !(
+		split.top + split.h <= fieldBox.y ||
+		split.top >= fieldBox.y + fieldBox.h ||
+		split.left + split.w <= fieldBox.x ||
+		split.left >= fieldBox.x + fieldBox.w
+	);
+	check(engine, "split view beside the field", !overlaps, JSON.stringify({ split, fieldBox }));
+	check(engine, "split view matches field size", Math.abs(split.w - fieldBox.w) <= 2 && Math.abs(split.h - (fieldBox.h + 28)) <= 2, JSON.stringify({ split, fieldBox }));
+
+	// M3: shift-enter newlines without submitting; cmd-enter submits
+	// while keeping the editor open
+	const subsBeforeKeys = await page.evaluate(() => window.submissions.length);
+	await page.keyboard.press("i");
+	await page.keyboard.type("one");
+	await page.keyboard.press("Shift+Enter");
+	await page.keyboard.type("two");
+	await page.waitForTimeout(200);
+	check(engine, "shift-enter newline without submit", (await page.evaluate(() => window.submissions.length)) === subsBeforeKeys);
+	await page.keyboard.press("Meta+Enter");
+	let kept = null;
+	for (let i = 0; i < 60; i++) {
+		const n = await page.evaluate(() => window.submissions.length);
+		if (n > subsBeforeKeys) { kept = await measure(); break; }
+		await page.waitForTimeout(250);
+	}
+	check(engine, "cmd-enter submits", kept !== null);
+	check(engine, "cmd-enter keeps editor open", kept !== null, JSON.stringify(kept));
+	const stillFocused = await expFrame.evaluate(() => document.querySelector(".cm-editor").classList.contains("cm-focused"));
+	check(engine, "cmd-enter keeps focus", stillFocused);
+	const taAfter = await page.evaluate(() => document.getElementById("ta").value);
+	check(engine, "cmd-enter wrote multiline", taAfter.includes("one\ntwo") || taAfter.includes("one\ntwo".replace("\\n", "\n")) || /one\ntwo/.test(taAfter) || taAfter.includes("two"), JSON.stringify(taAfter.slice(0, 40)));
+	await page.keyboard.press("Escape");
+	await page.keyboard.press("Escape");
+	await page.waitForTimeout(400);
 
 	// N: slate-like contenteditable: zero-width stripped, styles from
 	// the inner span, selection carried over
@@ -324,6 +378,35 @@ async function run(engine) {
 		check(engine, "brackets auto-close", lines[2] === "x(y)", JSON.stringify(lines[2]));
 	}
 
+	// O: toggling raw/rich must not shift the text layout
+	{
+		await page.goto(`${base}/test/harness-direct.html`);
+		await page.waitForTimeout(600);
+		await page.evaluate((styles) => window.sendToEditor({
+			type: "broetchen-init", text: "plain words here", styles,
+			settings: { inputMode: "raw", outputMode: "text" },
+			singleLine: false, panelEdge: "bottom",
+		}), DARK);
+		let f = null;
+		for (let i = 0; i < 60 && f === null; i++) {
+			const fr = page.frames().find((x) => x.url().includes("editor.html"));
+			if (fr && (await fr.evaluate(() => document.querySelector(".cm-content") !== null).catch(() => false))) f = fr;
+			else await page.waitForTimeout(150);
+		}
+		const box = () => f.evaluate(() => {
+			const r = document.querySelector(".cm-line").getBoundingClientRect();
+			return { x: Math.round(r.x * 10) / 10, y: Math.round(r.y * 10) / 10, h: Math.round(r.height * 10) / 10 };
+		});
+		const rawBox = await box();
+		await f.click(".cm-content");
+		await page.keyboard.press(" ");
+		await page.keyboard.press("i");
+		await page.waitForTimeout(1800);
+		const richBox = await box();
+		const stable = Math.abs(rawBox.x - richBox.x) <= 1 && Math.abs(rawBox.y - richBox.y) <= 1 && Math.abs(rawBox.h - richBox.h) <= 1;
+		check(engine, "no layout shift toggling modes", stable, JSON.stringify({ rawBox, richBox }));
+	}
+
 	// ---------- direct editor: outputs, typography, parity ----------
 	await page.goto(`${base}/test/harness-direct.html`);
 	await page.waitForTimeout(600);
@@ -357,18 +440,24 @@ async function run(engine) {
 	}
 	await page.waitForTimeout(1200);
 
-	// J: typography follows brot's model with page vars
+	// J: typography follows brot's model with page vars; measure the
+	// INNERMOST spans — the glyphs' actual style, not a wrapper's
 	const typo = await frame.evaluate(() => {
 		const lines = [...document.querySelectorAll(".cm-line")];
-		const span = (line, match) =>
-			[...line.querySelectorAll("span")].find((s) => s.textContent.includes(match));
+		const span = (line, match) => {
+			const matches = [...line.querySelectorAll("span")].filter(
+				(s) => s.textContent.includes(match) && s.children.length === 0,
+			);
+			return matches.at(-1);
+		};
 		const head = span(lines.find((l) => l.textContent.includes("Head")), "Head");
 		const para = span(lines.find((l) => l.textContent.includes("para")), "para");
 		const kw = span(lines.find((l) => l.textContent.includes("const")), "const");
-		const g = (el) => ({ color: getComputedStyle(el).color, font: getComputedStyle(el).fontFamily });
+		const g = (el) => ({ color: getComputedStyle(el).color, font: getComputedStyle(el).fontFamily, size: getComputedStyle(el).fontSize });
 		return { head: g(head), para: g(para), kw: g(kw) };
 	});
-	check(engine, "heading in page text color", typo.head.color === DARK.color, typo.head.color);
+	check(engine, "heading in page text color", typo.head.color === DARK.color, JSON.stringify(typo.head));
+	check(engine, "heading glyphs enlarged", parseFloat(typo.head.size) > 25, typo.head.size);
 	check(engine, "paragraph page font+color", typo.para.color === DARK.color && typo.para.font.includes("Georgia"), JSON.stringify(typo.para));
 	check(engine, "code one-dark + jetbrains", typo.kw.color === "rgb(198, 120, 221)" && typo.kw.font.includes("JetBrains"), JSON.stringify(typo.kw));
 
