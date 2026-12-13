@@ -1,5 +1,5 @@
 import { finder } from "@medv/finder";
-import { ensureContrast, parseColor } from "./colors";
+import { ensureContrast, luminance, parseColor } from "./colors";
 import {
 	PANEL_STRIP_PX,
 	type EditorMessage,
@@ -83,10 +83,12 @@ function resolveBackground(el: Element): string {
 function mimicStyles(el: Editable): MimicStyles {
 	const cs = getComputedStyle(el);
 	const adjusted = ensureContrast(cs.color, resolveBackground(el));
+	const back = parseColor(adjusted.backgroundColor);
 	return {
 		fontFamily: cs.fontFamily,
 		fontSize: cs.fontSize,
 		lineHeight: cs.lineHeight,
+		colorScheme: back !== null && luminance(back) < 0.5 ? "dark" : "light",
 		...adjusted,
 	};
 }
@@ -146,7 +148,7 @@ class Overlay {
 		this.iframe.setAttribute("allowtransparency", "true");
 		this.iframe.style.cssText = `position: fixed; border: none; margin: 0;
 			padding: 0; z-index: ${Z_INDEX}; background: transparent;
-			color-scheme: normal; display: none;`;
+			display: none;`;
 		document.documentElement.appendChild(this.iframe);
 		window.addEventListener("message", this.onMessage);
 	}
@@ -223,10 +225,14 @@ class Overlay {
 	private initialized = false;
 
 	private async initMessage(text: string): Promise<HostMessage> {
+		const styles = mimicStyles(this.el);
+		// matching schemes on the element and the embedded root keep the
+		// iframe's transparent regions transparent
+		this.iframe.style.colorScheme = styles.colorScheme;
 		return {
 			type: "broetchen-init",
 			text,
-			styles: mimicStyles(this.el),
+			styles,
 			settings: await loadSettings(this.el),
 			singleLine: this.el instanceof HTMLInputElement,
 			panelEdge: this.panelEdge,

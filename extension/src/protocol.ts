@@ -14,6 +14,9 @@ export interface MimicStyles {
 	lineHeight: string;
 	color: string;
 	backgroundColor: string;
+	/// both sides of the iframe boundary must declare the same scheme,
+	/// or the browser paints the iframe's transparent canvas opaque white
+	colorScheme: "light" | "dark";
 }
 
 /// content script -> editor iframe

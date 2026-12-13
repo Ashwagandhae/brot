@@ -316,6 +316,7 @@ function mimicTheme(styles: MimicStyles): Extension {
 
 function createEditor(init: Extract<HostMessage, { type: "broetchen-init" }>) {
 	if (init.daemonUrl !== undefined) setDaemonUrl(init.daemonUrl);
+	document.documentElement.style.colorScheme = init.styles.colorScheme;
 	currentStyles = init.styles;
 	inputMode = init.settings.inputMode;
 	outputMode = init.settings.outputMode;
@@ -335,8 +336,18 @@ function createEditor(init: Extract<HostMessage, { type: "broetchen-init" }>) {
 	}
 	document.head.appendChild(panelStyle);
 
-	const submitBinding: Record<string, HelixBinding> = {
-		"Mod-Enter": { run: () => void submit(), checkpoint: true },
+	const submit_ = { run: () => void submit() };
+	// enter submits from normal mode always, from insert mode only in
+	// single-line fields (multiline insert needs cmd+enter)
+	const submitBindings: { insert: Record<string, HelixBinding>; normal: Record<string, HelixBinding> } = {
+		normal: {
+			Enter: { ...submit_, checkpoint: true },
+			"Mod-Enter": { ...submit_, checkpoint: true },
+		},
+		insert: {
+			"Mod-Enter": { ...submit_, exitMode: true },
+			...(init.singleLine ? { Enter: { ...submit_, exitMode: true } } : {}),
+		},
 	};
 
 	view = new EditorView({
@@ -352,10 +363,8 @@ function createEditor(init: Extract<HostMessage, { type: "broetchen-init" }>) {
 				drawSelection: false,
 				modeColors: adaptiveModeColors(init.styles),
 				bindings: {
-					insert: {
-						"Mod-Enter": { run: () => void submit(), exitMode: true },
-					},
-					normal: submitBinding,
+					insert: submitBindings.insert,
+					normal: submitBindings.normal,
 					space: {
 						i: () => void setInputMode(inputMode === "raw" ? "rich" : "raw"),
 						o: () => openOutputChooser(),
