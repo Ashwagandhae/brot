@@ -11,7 +11,15 @@ cd extension && npm run build
 ```
 
 Load in Firefox: `about:debugging` → This Firefox → Load Temporary
-Add-on → pick `extension/dist/manifest.json`.
+Add-on → pick `extension/dist/manifest.json`. Temporary loads point at
+dist/, so after a rebuild the card's Reload button picks up changes;
+they vanish on browser exit.
+
+For a permanent install (Firefox forks like Zen; needs
+`xpinstall.signatures.required=false` in about:config): bump `version`
+in manifest.json, `npm run package`, then about:addons → gear →
+Install Add-on From File → `broetchen.xpi`. A permanent install is a
+copy — repeat this to pick up code changes.
 
 ## Use
 
