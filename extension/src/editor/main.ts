@@ -150,7 +150,9 @@ function openOutputChooser() {
 		bubble("raw");
 		return;
 	}
-	bubble(`out: ${OUTPUT_LABELS[outputMode]} — space=rich m=md h=html t=typ`);
+	bubble(
+		`out: ${OUTPUT_LABELS[outputMode]} [space] rich [m] md [h] html [t] typ`,
+	);
 	const close = () => {
 		view?.dispatch({ effects: chooserCompartment.reconfigure([]) });
 	};
@@ -171,7 +173,7 @@ function openOutputChooser() {
 						key: "Escape",
 						run: () => {
 							close();
-							bubble("output unchanged");
+							bubble("out: kept");
 							return true;
 						},
 					},
@@ -222,7 +224,7 @@ async function outputText(): Promise<string> {
 		}
 		return outputMode === "html" ? html : htmlToPlainText(html);
 	} catch {
-		bubble("conversion failed — submitting typst");
+		bubble("convert failed — sent typ");
 		return doc;
 	}
 }
@@ -283,7 +285,7 @@ function requestSplit(v: EditorView) {
 
 /// space w chooser: capture exactly one key for the window layout
 function openWindowChooser(v: EditorView) {
-	bubble("window: w=grow v=split");
+	bubble("win: [w] grow [v] split");
 	const close = () => {
 		v.dispatch({ effects: chooserCompartment.reconfigure([]) });
 	};
@@ -311,7 +313,7 @@ function openWindowChooser(v: EditorView) {
 						key: "Escape",
 						run: () => {
 							close();
-							bubble("window unchanged");
+							bubble("win: kept");
 							return true;
 						},
 					},

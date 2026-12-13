@@ -213,9 +213,23 @@ function showBubble(text: string, nearRect: DOMRect) {
 			transition: opacity 0.25s; box-shadow: 0 2px 10px rgba(0,0,0,0.35);`;
 		document.documentElement.appendChild(bubbleEl);
 	}
+	// [key] tokens render as little keycap chips, saving bubble width
+	bubbleEl.textContent = "";
+	for (const part of text.split(/(\[[^\]]+\])/)) {
+		if (part.startsWith("[") && part.endsWith("]")) {
+			const kbd = document.createElement("span");
+			kbd.textContent = part.slice(1, -1);
+			kbd.style.cssText = `display: inline-block; padding: 0 4px;
+				margin: 0 2px; border: 1px solid rgba(224,228,239,0.4);
+				border-radius: 4px; font: 11px ui-monospace, monospace;
+				line-height: 16px; vertical-align: 1px;`;
+			bubbleEl.appendChild(kbd);
+		} else if (part !== "") {
+			bubbleEl.appendChild(document.createTextNode(part));
+		}
+	}
 	// measure first, then anchor above the editor's top right; when that
 	// would leave the screen, overlap the editor's top right instead
-	bubbleEl.textContent = text;
 	bubbleEl.style.top = "-9999px";
 	bubbleEl.style.left = "0px";
 	const box = bubbleEl.getBoundingClientRect();
@@ -478,18 +492,12 @@ function openForFocused() {
 	const active = document.activeElement;
 	const el = isEditable(active) ? normalizeTarget(active) : active;
 	if (!isEditable(el)) {
-		showBubble(
-			"broetchen: focus a textarea or text input first",
-			new DOMRect(0, 0, 0, 0),
-		);
+		showBubble("focus a text field first", new DOMRect(0, 0, 0, 0));
 		return;
 	}
 	const rect = el.getBoundingClientRect();
 	if (rect.width < 8 || rect.height < 8) {
-		showBubble(
-			"broetchen: the focused field isn't visible",
-			new DOMRect(0, 0, 0, 0),
-		);
+		showBubble("field not visible", new DOMRect(0, 0, 0, 0));
 		return;
 	}
 	let overlay = overlays.get(el);

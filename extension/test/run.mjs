@@ -181,7 +181,7 @@ async function run(engine) {
 	await page.keyboard.press("Escape");
 	await page.waitForTimeout(200);
 	bub = await lastBubble(page);
-	check(engine, "chooser escape keeps mode", bub === "output unchanged", bub ?? "");
+	check(engine, "chooser escape keeps mode", bub === "out: kept", bub ?? "");
 	await page.keyboard.press(" ");
 	await page.keyboard.press("o");
 	await page.waitForTimeout(200);
