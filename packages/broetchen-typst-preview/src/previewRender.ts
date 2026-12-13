@@ -162,6 +162,7 @@ function buildHideDecorations(view: EditorView): {
 	const atomicBuilder = new RangeSetBuilder<Decoration>();
 	for (const { area } of getPreviews(view.visibleRanges, view.state)) {
 		if (area.isCursorInside(view.state)) continue;
+		if (area.docRange.from >= area.docRange.to) continue;
 		if (area.isBlock) {
 			builder.add(area.docRange.from, area.docRange.to, blockHiddenMark);
 		} else {

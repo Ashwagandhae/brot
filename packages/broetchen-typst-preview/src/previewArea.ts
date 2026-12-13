@@ -45,11 +45,19 @@ export function getPreviewAreas(
 		const safeFrom = Math.min(node.from, docLength);
 		const safeTo = Math.min(node.to, docLength);
 
-		if (safeFrom <= safeTo) {
+		// stale tree fragments mapped through a large replacement can
+		// collapse nodes to empty or push them past the doc end; an
+		// empty area would later build an empty mark decoration, which
+		// codemirror rejects
+		if (safeFrom < safeTo) {
 			rangedPreviewsBuilder.add(
 				safeFrom,
 				safeTo,
-				new PreviewArea(from, to, isBlock),
+				new PreviewArea(
+					Math.min(from, docLength),
+					Math.min(to, docLength),
+					isBlock,
+				),
 			);
 		}
 	};
