@@ -51,6 +51,7 @@ const OUTPUT_LABELS: Record<OutputMode, string> = {
 };
 
 let view: EditorView | null = null;
+let currentStyles: MimicStyles | null = null;
 let inputMode: InputMode = "raw";
 let outputMode: OutputMode = "text";
 let singleLine = false;
@@ -90,6 +91,12 @@ function richExtensions(withPreview: boolean): Extension {
 				return previewer;
 			}),
 		);
+	}
+	// the typst theme sets its own fonts, colors and a 0.9x font size;
+	// a later-registered copy of the mimic theme wins the css order and
+	// keeps the field's look
+	if (currentStyles !== null) {
+		exts.push(mimicTheme(currentStyles));
 	}
 	return exts;
 }
@@ -243,19 +250,25 @@ function mimicTheme(styles: MimicStyles): Extension {
 			"--font-prop": styles.fontFamily,
 			"--font-mono": styles.fontFamily,
 			"--font-size": styles.fontSize,
+			"--font-size-mono": styles.fontSize,
 			"--text": styles.color,
 			"--back": styles.backgroundColor,
 		},
 		".cm-content": {
 			fontFamily: styles.fontFamily,
+			fontSize: styles.fontSize,
 			lineHeight: styles.lineHeight === "normal" ? "1.4" : styles.lineHeight,
 			caretColor: styles.color,
+		},
+		"&.cm-focused .cm-cursor": {
+			borderLeftColor: styles.color,
 		},
 	});
 }
 
 function createEditor(init: Extract<HostMessage, { type: "broetchen-init" }>) {
 	if (init.daemonUrl !== undefined) setDaemonUrl(init.daemonUrl);
+	currentStyles = init.styles;
 	inputMode = init.settings.inputMode;
 	outputMode = init.settings.outputMode;
 	singleLine = init.singleLine;
@@ -286,6 +299,9 @@ function createEditor(init: Extract<HostMessage, { type: "broetchen-init" }>) {
 			EditorView.lineWrapping,
 			...(singleLine ? [stripNewlines] : []),
 			helix({
+				// native typing caret in insert mode, like brot itself
+				config: { "editor.cursor-shape.insert": "bar" },
+				drawSelection: false,
 				bindings: {
 					insert: {
 						"Mod-Enter": { run: () => void submit(), exitMode: true },
