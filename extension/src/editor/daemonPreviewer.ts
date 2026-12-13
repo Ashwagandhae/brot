@@ -19,12 +19,29 @@ type ServerResult =
 	| { type: "err"; error: string };
 
 async function daemonMsg<T>(type: string, data: unknown): Promise<T> {
-	const response = await fetch(daemonUrl, {
-		method: "POST",
-		headers: { "Content-Type": "application/json" },
-		body: JSON.stringify({ type, data }),
-	});
-	const result = (await response.json()) as ServerResult;
+	const body = JSON.stringify({ type, data });
+	let result: ServerResult;
+	if (typeof browser !== "undefined" && browser.runtime?.sendMessage) {
+		// in the real extension, fetch from the background script: host
+		// permissions apply fully there in every engine
+		const proxied = (await browser.runtime.sendMessage({
+			type: "broetchen-daemon-fetch",
+			url: daemonUrl,
+			body,
+		})) as { ok: boolean; result?: ServerResult; error?: string };
+		if (!proxied.ok || proxied.result === undefined) {
+			throw new Error(proxied.error ?? "daemon fetch failed");
+		}
+		result = proxied.result;
+	} else {
+		// test harness: plain page, direct fetch
+		const response = await fetch(daemonUrl, {
+			method: "POST",
+			headers: { "Content-Type": "application/json" },
+			body,
+		});
+		result = (await response.json()) as ServerResult;
+	}
 	if (result.type === "err") throw new Error(result.error);
 	return result.message.data as T;
 }

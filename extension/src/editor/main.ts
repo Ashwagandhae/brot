@@ -49,10 +49,14 @@ import { luminance, parseColor } from "../colors";
 import { DaemonPreviewer, probeDaemon, setDaemonUrl } from "./daemonPreviewer";
 import { oneLightHighlightStyle } from "./oneLight";
 
-const PARENT_ORIGIN = "*"; // the parent page's origin is unknown by design
+/// all traffic rides the private port the host transfers in; until it
+/// arrives, outgoing messages queue
+let hostPort: MessagePort | null = null;
+const outbox: EditorMessage[] = [];
 
 function send(msg: EditorMessage) {
-	window.parent.postMessage(msg, PARENT_ORIGIN);
+	if (hostPort !== null) hostPort.postMessage(msg);
+	else outbox.push(msg);
 }
 
 const OUTPUT_LABELS: Record<OutputMode, string> = {
@@ -332,6 +336,17 @@ function installShortcutSubmit(shortcut: CustomShortcut | undefined) {
 		},
 		true,
 	);
+}
+
+/// mirror the doc into plain fields while typing, so sites that react
+/// to input live (search dropdowns) keep working mid-edit
+let liveTimer: number | undefined;
+
+function scheduleLive(text: string) {
+	clearTimeout(liveTimer);
+	liveTimer = window.setTimeout(() => {
+		send({ type: "broetchen-live", text });
+	}, 120);
 }
 
 function closeWithoutSubmit() {
@@ -672,6 +687,11 @@ function createEditor(init: Extract<HostMessage, { type: "broetchen-init" }>) {
 			richCompartment.of([]),
 			chooserCompartment.of([]),
 			insertEnter,
+			EditorView.updateListener.of((update) => {
+				if (update.docChanged) {
+					scheduleLive(update.state.doc.toString());
+				}
+			}),
 		],
 	});
 	applyFieldSelection(init.selection);
@@ -690,7 +710,19 @@ function createEditor(init: Extract<HostMessage, { type: "broetchen-init" }>) {
 }
 
 window.addEventListener("message", (event: MessageEvent) => {
-	const msg = event.data as HostMessage;
+	const data = event.data as { type?: string } | null;
+	if (data?.type === "broetchen-port" && event.ports[0] !== undefined) {
+		if (hostPort !== null) return; // already adopted an earlier port
+		hostPort = event.ports[0];
+		hostPort.onmessage = (ev) => handleHostMessage(ev.data as HostMessage);
+		send({ type: "broetchen-ready" });
+		while (outbox.length > 0) {
+			hostPort.postMessage(outbox.shift());
+		}
+	}
+});
+
+function handleHostMessage(msg: HostMessage) {
 	if (msg.type === "broetchen-init") {
 		createEditor(msg);
 	} else if (msg.type === "broetchen-submit-request") {
@@ -716,6 +748,4 @@ window.addEventListener("message", (event: MessageEvent) => {
 		view.focus();
 		send({ type: "broetchen-view-ready" });
 	}
-});
-
-send({ type: "broetchen-ready" });
+}

@@ -7,7 +7,7 @@
 		"build": "vite build && vite build -c vite.content.config.ts && vite build -c vite.background.config.ts && node copy-manifest.mjs",
 		"package": "npm run build && rm -f broetchen.xpi && cd dist && zip -qr ../broetchen.xpi . && cd .. && echo 'broetchen.xpi ready \u2014 install via about:addons > gear > Install Add-on From File'",
 		"check": "tsc --noEmit",
-		"test": "npm run build && node test/run.mjs"
+		"test": "npm run build && node test/run.mjs && node test/geometry.mjs"
 	},
 	"dependencies": {
 		"@codemirror/theme-one-dark": "^6.1.3",

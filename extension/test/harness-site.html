@@ -42,6 +42,7 @@
 	</head>
 	<body>
 		<div class="wrapper"><input id="title" value="issue title text" /></div>
+		<div class="wrapper"><input id="sbox" type="search" value="query here" /></div>
 		<div class="wrapper">
 			<textarea id="ta" autofocus>github issue draft</textarea>
 		</div>
@@ -120,12 +121,16 @@
 			window.openBroetchen = () =>
 				window.__openListeners.forEach((fn) => fn({ type: "broetchen-open" }));
 			window.submissions = [];
+			window.changeCount = 0;
 			for (const id of ["title", "ta"]) {
 				document
 					.getElementById(id)
 					.addEventListener("input", (e) =>
 						window.submissions.push([id, e.target.value]),
 					);
+				document
+					.getElementById(id)
+					.addEventListener("change", () => window.changeCount++);
 			}
 		</script>
 		<script src="/content.js"></script>

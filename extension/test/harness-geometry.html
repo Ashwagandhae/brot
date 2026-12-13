@@ -1,0 +1,29 @@
+<!doctype html>
+<html>
+	<head>
+		<meta charset="utf-8" />
+		<style>
+			:root { color-scheme: dark; }
+			body { background: #14161a; color: #e8e8ea; margin: 0; height: 100vh; overflow: hidden; }
+			#field { position: fixed; width: 320px; height: 96px; background: #22252b; color: #e8e8ea; border: 1px solid #3a3e46; font: 14px system-ui; }
+		</style>
+	</head>
+	<body>
+		<textarea id="field">geometry probe text</textarea>
+		<script>
+			window.placeField = (x, y) => {
+				const f = document.getElementById("field");
+				f.style.left = x + "px";
+				f.style.top = y + "px";
+			};
+			window.__openListeners = [];
+			window.__stored = {};
+			window.browser = {
+				runtime: { getURL: (p) => location.origin + "/" + p, onMessage: { addListener: (fn) => window.__openListeners.push(fn) } },
+				storage: { local: { get: async (k) => (k in window.__stored ? { [k]: window.__stored[k] } : {}), set: async (o) => Object.assign(window.__stored, o), remove: async (k) => delete window.__stored[k] }, onChanged: { addListener: () => {} } },
+			};
+			window.openBroetchen = () => window.__openListeners.forEach((fn) => fn({ type: "broetchen-open" }));
+		</script>
+		<script src="/content.js"></script>
+	</body>
+</html>

@@ -63,7 +63,9 @@ export type EditorMessage =
 				| { mode: "split"; multiline: boolean };
 	  }
 	| { type: "broetchen-bubble"; text: string; sticky?: boolean }
-	| { type: "broetchen-bubble-hide" };
+	| { type: "broetchen-bubble-hide" }
+	/// debounced doc mirror while editing, for live search dropdowns
+	| { type: "broetchen-live"; text: string };
 
 /// any-modifier shortcut (hyper keys included), matched manually
 export interface CustomShortcut {

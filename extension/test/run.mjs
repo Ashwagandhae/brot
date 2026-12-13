@@ -282,6 +282,17 @@ async function run(engine) {
 	sub = await page.evaluate(() => window.submissions.at(-1));
 	check(engine, "single-line insert enter submits", sub?.[0] === "title" && sub?.[1].startsWith("B ") && !sub?.[1].includes("\n"), JSON.stringify(sub));
 
+	// G2: type=search inputs are editable fields too (wikipedia et al)
+	await page.evaluate(() => document.getElementById("sbox").focus());
+	await page.evaluate(() => window.openBroetchen());
+	await awaitFocused(page, await editorFrame(page));
+	await page.keyboard.press("i");
+	await page.keyboard.type("S ");
+	await page.keyboard.press("Enter");
+	await page.waitForTimeout(400);
+	const sVal = await page.evaluate(() => document.getElementById("sbox").value);
+	check(engine, "search-type input works", sVal.includes("S "), JSON.stringify(sVal));
+
 	// H: contenteditable round trip
 	await page.evaluate(() => document.getElementById("msg").focus());
 	await page.evaluate(() => window.openBroetchen());
@@ -381,18 +392,21 @@ async function run(engine) {
 
 	// M3: shift-enter newlines without submitting; cmd-enter submits
 	// while keeping the editor open
-	const subsBeforeKeys = await page.evaluate(() => window.submissions.length);
+	const changesBefore = await page.evaluate(() => window.changeCount);
 	await page.keyboard.press("i");
 	await page.keyboard.type("one");
 	await page.keyboard.press("Shift+Enter");
 	await page.keyboard.type("two");
-	await page.waitForTimeout(200);
-	check(engine, "shift-enter newline without submit", (await page.evaluate(() => window.submissions.length)) === subsBeforeKeys);
+	await page.waitForTimeout(400);
+	check(engine, "shift-enter newline without submit", (await page.evaluate(() => window.changeCount)) === changesBefore);
+	// live mirroring: the field already shows the draft mid-edit
+	const liveVal = await page.evaluate(() => document.getElementById("ta").value);
+	check(engine, "live mirror updates field while typing", liveVal.includes("two"), JSON.stringify(liveVal.slice(-20)));
 	await page.keyboard.press("Meta+Enter");
 	let kept = null;
 	for (let i = 0; i < 60; i++) {
-		const n = await page.evaluate(() => window.submissions.length);
-		if (n > subsBeforeKeys) { kept = await measure(); break; }
+		const n = await page.evaluate(() => window.changeCount);
+		if (n > changesBefore) { kept = await measure(); break; }
 		await page.waitForTimeout(250);
 	}
 	check(engine, "cmd-enter submits", kept !== null);
@@ -548,6 +562,30 @@ async function run(engine) {
 			else await page.waitForTimeout(250);
 		}
 		check(engine, "rich output pastes html flavor", got !== null && got.includes("<strong>m</strong>"), JSON.stringify(got ?? "none"));
+	}
+
+	// P3: a site that swaps the field node mid-edit still receives the
+	// submit (resolved by stable fingerprint)
+	{
+		await page.evaluate(() => {
+			document.getElementById("title").focus();
+			window.openBroetchen();
+		});
+		const sf = await editorFrame(page);
+		await awaitFocused(page, sf);
+		await page.evaluate(() => {
+			const old = document.getElementById("title");
+			const neu = old.cloneNode(true);
+			old.replaceWith(neu);
+		});
+		await page.keyboard.press("i");
+		await page.keyboard.type("W ");
+		await page.keyboard.press("Enter");
+		await page.waitForTimeout(500);
+		const swapped = await page.evaluate(() => document.getElementById("title").value);
+		check(engine, "swapped field still receives submit", swapped.includes("W "), JSON.stringify(swapped));
+		await page.mouse.click(5, 5);
+		await page.waitForTimeout(250);
 	}
 
 	// P: a field at the screen bottom keeps the editor aligned and
@@ -724,8 +762,10 @@ async function run(engine) {
 }
 
 const which = process.argv[2] ?? "both";
-if (which === "chrome" || which === "both") await run("chrome");
-if (which === "firefox" || which === "both") await run("firefox");
+const engines = which === "both" ? ["chrome", "firefox"] : [which];
+// engines run concurrently; each has its own browser, pages and mock
+// traffic, and findings are tagged per engine
+await Promise.all(engines.map((e) => run(e)));
 server.close();
 mockDaemon.close();
 

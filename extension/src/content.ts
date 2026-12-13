@@ -18,7 +18,6 @@ import {
 type Editable = HTMLTextAreaElement | HTMLInputElement | HTMLElement;
 
 const EDITOR_URL = browser.runtime.getURL("editor.html");
-const EDITOR_ORIGIN = new URL(EDITOR_URL).origin;
 const Z_INDEX = "2147483646";
 
 const DEFAULT_SETTINGS: ElementSettings = {
@@ -26,12 +25,14 @@ const DEFAULT_SETTINGS: ElementSettings = {
 	outputMode: "text",
 };
 
+/// text-like input types; password stays out on purpose (the editor
+/// must never display or mirror one), and so do non-text controls
+const TEXT_INPUT_TYPES = new Set(["text", "search", "email", "url", "tel", ""]);
+
 function isEditable(el: Element | null): el is Editable {
 	if (el instanceof HTMLTextAreaElement) return !el.readOnly && !el.disabled;
 	if (el instanceof HTMLInputElement) {
-		return (
-			(el.type === "text" || el.type === "") && !el.readOnly && !el.disabled
-		);
+		return TEXT_INPUT_TYPES.has(el.type) && !el.readOnly && !el.disabled;
 	}
 	return el instanceof HTMLElement && el.isContentEditable;
 }
@@ -320,7 +321,35 @@ class Overlay {
 	private rafId: number | undefined;
 	private panelEdge: "top" | "bottom" = "bottom";
 
+	private port: MessagePort | null = null;
+	private bootstrapTimer: number | undefined;
+
+	/// sites sometimes swap the field node mid-session (wikipedia's
+	/// search enhances itself on focus); resolve a live replacement by
+	/// the stable fingerprint when the original left the dom
+	private key: string | null;
+
+	target(): Editable {
+		if (this.el.isConnected) return this.el;
+		if (this.key !== null) {
+			for (const cand of document.querySelectorAll(
+				"input, textarea, [contenteditable=true]",
+			)) {
+				if (
+					isEditable(cand) &&
+					cand.isConnected &&
+					settingsKey(cand) === this.key
+				) {
+					this.el = cand;
+					return cand;
+				}
+			}
+		}
+		return this.el;
+	}
+
 	constructor(private el: Editable) {
+		this.key = settingsKey(el);
 		this.iframe = document.createElement("iframe");
 		this.iframe.src = EDITOR_URL;
 		this.iframe.setAttribute("allowtransparency", "true");
@@ -328,13 +357,36 @@ class Overlay {
 			padding: 0; z-index: ${Z_INDEX}; background: transparent;
 			display: none;`;
 		document.documentElement.appendChild(this.iframe);
-		window.addEventListener("message", this.onMessage);
+		// editor traffic travels over a private MessageChannel port: some
+		// pages starve window message events in the parent (and a port
+		// can't be spoofed or snooped by the page). A port transfers only
+		// once, so each attempt uses a fresh channel until the editor
+		// adopts one and acks with ready.
+		this.bootstrapTimer = window.setInterval(() => this.bootstrap(), 300);
+		this.bootstrap();
 	}
 
-	private onMessage = (event: MessageEvent) => {
-		if (event.source !== this.iframe.contentWindow) return;
-		if (event.origin !== EDITOR_ORIGIN) return;
-		const msg = event.data as EditorMessage;
+	private bootstrap() {
+		if (this.port !== null) {
+			clearInterval(this.bootstrapTimer);
+			return;
+		}
+		const channel = new MessageChannel();
+		channel.port1.onmessage = (event) => {
+			if (this.port === null) {
+				this.port = channel.port1;
+				clearInterval(this.bootstrapTimer);
+			}
+			if (this.port === channel.port1) {
+				this.onMessage(event.data as EditorMessage);
+			}
+		};
+		this.iframe.contentWindow?.postMessage({ type: "broetchen-port" }, "*", [
+			channel.port2,
+		]);
+	}
+
+	private onMessage = (msg: EditorMessage) => {
 		switch (msg.type) {
 			case "broetchen-ready": {
 				this.ready = true;
@@ -350,7 +402,7 @@ class Overlay {
 				break;
 			}
 			case "broetchen-submit": {
-				writeBack(this.el, msg.text, msg.html);
+				writeBack(this.target(), msg.text, msg.html);
 				void saveSettings(this.el, msg.settings);
 				if (msg.close) {
 					this.hide();
@@ -377,6 +429,24 @@ class Overlay {
 				showBubble(msg.text, r, msg.sticky ?? false);
 				break;
 			}
+			case "broetchen-live": {
+				// plain fields only: paste-model editors would churn
+				const live = this.target();
+				if (
+					live instanceof HTMLTextAreaElement ||
+					live instanceof HTMLInputElement
+				) {
+					const proto =
+						live instanceof HTMLTextAreaElement
+							? HTMLTextAreaElement.prototype
+							: HTMLInputElement.prototype;
+					const set = Object.getOwnPropertyDescriptor(proto, "value")?.set;
+					if (set) set.call(live, msg.text);
+					else live.value = msg.text;
+					live.dispatchEvent(new Event("input", { bubbles: true }));
+				}
+				break;
+			}
 			case "broetchen-bubble-hide": {
 				if (bubbleEl !== null) {
 					clearTimeout(bubbleTimer);
@@ -396,7 +466,7 @@ class Overlay {
 	};
 
 	private post(msg: HostMessage) {
-		this.iframe.contentWindow?.postMessage(msg, EDITOR_ORIGIN);
+		this.port?.postMessage(msg);
 	}
 
 	private layout:
@@ -457,6 +527,23 @@ class Overlay {
 		let edH = rect.height;
 		let edTop = rect.top;
 		let edLeft = rect.left;
+		// a field larger than the viewport (big web editors) can't be
+		// covered whole; align with its VISIBLE part instead of clamping
+		// the full-size window out of alignment
+		if (this.layout === null) {
+			const visTop = Math.max(rect.top, 0);
+			const visBottom = Math.min(rect.bottom, innerHeight);
+			if (visBottom - visTop >= 60 && visBottom - visTop < rect.height) {
+				edTop = visTop;
+				edH = visBottom - visTop;
+			}
+			const visLeft = Math.max(rect.left, 0);
+			const visRight = Math.min(rect.right, innerWidth);
+			if (visRight - visLeft >= 120 && visRight - visLeft < rect.width) {
+				edLeft = visLeft;
+				edW = visRight - visLeft;
+			}
+		}
 		if (this.layout?.mode === "fixed") {
 			// grow rightward, and upward unless the viewport lacks room
 			edW = Math.max(edW, this.layout.minWidth);

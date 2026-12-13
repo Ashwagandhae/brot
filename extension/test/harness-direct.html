@@ -8,12 +8,34 @@
 			style="width: 800px; height: 328px; border: 1px solid #888"
 		></iframe>
 		<script>
+			// speak the extension's port protocol: offer fresh channels
+			// until the editor adopts one and acks with ready
 			window.received = [];
-			window.addEventListener("message", (e) => {
-				window.received.push(e.data);
-			});
-			window.sendToEditor = (msg) =>
-				document.getElementById("ed").contentWindow.postMessage(msg, "*");
+			window.__port = null;
+			const pendingOut = [];
+			window.sendToEditor = (msg) => {
+				if (window.__port) window.__port.postMessage(msg);
+				else pendingOut.push(msg);
+			};
+			function bootstrap() {
+				if (window.__port) return;
+				const ch = new MessageChannel();
+				ch.port1.onmessage = (e) => {
+					if (!window.__port) {
+						window.__port = ch.port1;
+						while (pendingOut.length > 0)
+							window.__port.postMessage(pendingOut.shift());
+					}
+					if (window.__port === ch.port1) window.received.push(e.data);
+				};
+				document
+					.getElementById("ed")
+					.contentWindow.postMessage({ type: "broetchen-port" }, "*", [
+						ch.port2,
+					]);
+				setTimeout(bootstrap, 250);
+			}
+			window.addEventListener("load", bootstrap);
 		</script>
 	</body>
 </html>

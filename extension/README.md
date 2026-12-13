@@ -79,9 +79,11 @@ mirrors brot's, over fetch (`POST /message`).
 
 ## Testing
 
-`npm test` builds and runs `test/run.mjs`: an end-to-end matrix against
-the built bundle in Chrome and Firefox (`node test/run.mjs chrome` for
-one engine; firefox needs `npx playwright install firefox` once). It
+`npm test` builds and runs `test/run.mjs` (both engines in parallel)
+and `test/geometry.mjs`, a window-mode matrix: eight field positions x
+overlay/grown/split modes asserting alignment, on-screen clamping,
+strip side and bubble placement. Use `node test/run.mjs chrome` for a
+single engine; firefox needs `npx playwright install firefox` once. It
 drives the real content script through a browser-API shim —
 keyboard-only, no synthetic clicks — covering focus handoff, all submit
 paths, mode/output switching, settings persistence, buffer history,
