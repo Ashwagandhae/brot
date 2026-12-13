@@ -148,8 +148,11 @@ impl Previewer {
         let Warned { output, .. } = typst::compile::<HtmlDocument>(world);
         let document = output.map_err(|diags| compile_failure(world, &diags))?;
 
-        let selection =
-            to_utf8_range(world.main_source().text(), &range).expect("invalid range");
+        // a range that doesn't fit the source (e.g. a view that was never
+        // synced) must not panic: it kills the actix worker thread
+        let Some(selection) = to_utf8_range(world.main_source().text(), &range) else {
+            return Err(UpdateSourceError::Uninitialized);
+        };
         extract::extract_selection(world, &document, selection)
             .map_err(|diags| compile_failure(world, &diags))
     }
