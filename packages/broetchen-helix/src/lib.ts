@@ -2497,11 +2497,19 @@ function drawCursorMark(selection: EditorSelection, doc: Text) {
 		const cursorFrom = Math.min(headSel.head, headSel.anchor);
 		const cursorTo = Math.max(headSel.head, headSel.anchor);
 
-		if (!range.empty && !(range.from === cursorFrom && range.to === cursorTo)) {
+		// mapping a widened block range through a changes-only transaction
+		// can leave it inverted (from > to as stored), since codemirror maps
+		// the two sides with opposite association; normalize before drawing
+		const rangeFrom = Math.min(range.from, range.to);
+		const rangeTo = Math.max(range.from, range.to);
+		if (
+			rangeFrom < rangeTo &&
+			!(rangeFrom === cursorFrom && rangeTo === cursorTo)
+		) {
 			decorations.push(
 				(primary ? selectionMarkPrimary : selectionMark).range(
-					range.from,
-					range.to,
+					rangeFrom,
+					rangeTo,
 				),
 			);
 		}
@@ -2509,17 +2517,16 @@ function drawCursorMark(selection: EditorSelection, doc: Text) {
 		const line = doc.lineAt(headSel.head);
 
 		// a changes-only transaction can map a widened block cursor to a
-		// collapsed range; an empty mark decoration would throw
+		// collapsed or inverted range (seen when the block spans a line
+		// break); marks are direction-less, so draw the normalized range
+		// and skip it when empty
 		if (
 			headSel.from !== doc.length &&
 			line.to !== headSel.from &&
-			headSel.head !== headSel.anchor
+			cursorFrom < cursorTo
 		) {
 			decorations.push(
-				(primary ? cursorMarkPrimary : cursorMark).range(
-					headSel.head,
-					headSel.anchor,
-				),
+				(primary ? cursorMarkPrimary : cursorMark).range(cursorFrom, cursorTo),
 			);
 		}
 	});
