@@ -250,7 +250,34 @@ function writeBack(el: Editable, text: string, html?: string) {
 	// execCommand for plain contenteditables, raw dom as a last resort
 	el.focus();
 	document.execCommand("selectAll");
+	// model-based editors (slate on discord, lexical, prosemirror, ck,
+	// quill) must NEVER get raw dom writes: text the framework doesn't
+	// know about becomes a ghost that bricks the composer
+	const frameworkCE =
+		el.closest(
+			"[data-slate-editor], [data-lexical-editor], .ProseMirror, .ql-editor, .ck-editor__editable, [data-slate-node]",
+		) !== null;
+	// ckeditor CRASHES on synthetic beforeinput (it dereferences the
+	// event's target ranges, which untrusted events lack); its reliable
+	// channel is execCommand's trusted beforeinput
+	const fragileBeforeInput = el.closest(".ck-editor__editable") !== null;
+	// slate (discord) ignores synthetic pastes when native beforeinput
+	// is supported, and its untrusted-DataTransfer reads are empty in
+	// firefox; its reliable channel is a string-data insertText. Its
+	// listener sits ON the editable node, so resolve it in BOTH
+	// directions — react re-renders can leave us holding an ancestor,
+	// and events dispatched above the listener never reach it
+	const slateNode = ((): HTMLElement | null => {
+		const up = el.closest("[data-slate-editor]");
+		if (up instanceof HTMLElement) return up;
+		const down = el.querySelector("[data-slate-editor]");
+		return down instanceof HTMLElement ? down : null;
+	})();
+	// tests listen for these to see which stage carried the write
+	const stage = (name: string) =>
+		el.dispatchEvent(new CustomEvent("broetchen-stage", { detail: name }));
 	const fallback = () => {
+		stage("exec");
 		document.execCommand("selectAll");
 		const ok =
 			text === ""
@@ -258,7 +285,8 @@ function writeBack(el: Editable, text: string, html?: string) {
 				: html !== undefined
 					? document.execCommand("insertHTML", false, html)
 					: document.execCommand("insertText", false, text);
-		if (!ok) {
+		if (!ok && !frameworkCE) {
+			stage("raw");
 			el.textContent = text;
 			el.dispatchEvent(new InputEvent("input", { bubbles: true, data: text }));
 		}
@@ -289,7 +317,10 @@ function writeBack(el: Editable, text: string, html?: string) {
 	// frameworks sync the dom selection into their model ASYNC (via
 	// selectionchange); pasting synchronously after selectAll makes
 	// them paste at a stale collapsed selection — append instead of
-	// replace (seen on chrome+slate). Give the sync a beat.
+	// replace (seen on chrome+slate). Give the sync a beat. Slate skips
+	// the paste stages entirely: with native beforeinput support it
+	// ignores synthetic pastes, and its firefox DataTransfer reads are
+	// empty — its reliable channel is the string-data insertText.
 	setTimeout(() => dispatchPaste(), 30);
 	function dispatchPaste() {
 	const before = fieldText(el);
@@ -299,12 +330,55 @@ function writeBack(el: Editable, text: string, html?: string) {
 	// from page handlers, so that's a real failure mode
 	const landed = () =>
 		fieldText(el) !== before && fieldText(el).trim().length > 0;
+	// stage 3: beforeinput insertText/insertParagraph carrying plain
+	// STRING data — strings dodge firefox's DataTransfer read
+	// protection entirely, and every model editor handles these (it's
+	// how they process typing), so the content enters the MODEL — no
+	// ghost dom, the composer stays healthy
+	const insertTextStage = () => {
+		stage("insertText");
+		const node = slateNode ?? el;
+		// an explicit dom range over the content: frameworks flush the
+		// dom selection into their model when beforeinput arrives
+		const sel = window.getSelection();
+		if (sel !== null) {
+			const range = document.createRange();
+			range.selectNodeContents(node);
+			sel.removeAllRanges();
+			sel.addRange(range);
+		}
+		const lines = text.split("\n");
+		lines.forEach((line, i) => {
+			if (i > 0) {
+				node.dispatchEvent(
+					new InputEvent("beforeinput", {
+						bubbles: true,
+						cancelable: true,
+						inputType: "insertParagraph",
+					}),
+				);
+			}
+			if (line !== "") {
+				node.dispatchEvent(
+					new InputEvent("beforeinput", {
+						bubbles: true,
+						cancelable: true,
+						inputType: "insertText",
+						data: line,
+					}),
+				);
+			}
+		});
+		setTimeout(() => {
+			if (!landed()) fallback();
+		}, 80);
+	};
+
 	// stage 2: a beforeinput insertFromPaste whose DataTransfer rides a
-	// NATIVE slot — visible through firefox's xray boundary where the
-	// paste event's payload is not (gecko ignores clipboardData in the
-	// ClipboardEvent constructor); slate/lexical/prosemirror all
-	// consume this event
+	// NATIVE slot; slate/lexical/prosemirror consume this event (though
+	// firefox may serve protected, empty reads — hence the next stage)
 	const beforeInputStage = () => {
+		stage("beforeinput");
 		const dt2 = new DataTransfer();
 		dt2.setData("text/plain", text);
 		if (html !== undefined) dt2.setData("text/html", html);
@@ -318,19 +392,33 @@ function writeBack(el: Editable, text: string, html?: string) {
 		};
 		el.dispatchEvent(new InputEvent("beforeinput", init));
 		setTimeout(() => {
-			if (!landed()) fallback();
+			if (!landed()) insertTextStage();
 		}, 80);
 	};
+	// slate routes straight to the string channel: with native
+	// beforeinput support it ignores synthetic pastes, and its firefox
+	// DataTransfer reads come back empty
+	if (slateNode !== null) {
+		insertTextStage();
+		return;
+	}
+	stage("paste");
 	el.dispatchEvent(ev);
 	if (!ev.defaultPrevented) {
-		fallback();
+		// a model editor that ignored the paste must still get the
+		// model-level channels before any raw dom write
+		if (frameworkCE && !fragileBeforeInput) beforeInputStage();
+		else fallback();
 		return;
 	}
 	// defaultPrevented is no proof the editor received the data (a
 	// handler that read null still prevents default); editors may
 	// transform what they insert, so success is "the content changed"
 	setTimeout(() => {
-		if (!landed()) beforeInputStage();
+		if (!landed()) {
+			if (fragileBeforeInput) fallback();
+			else beforeInputStage();
+		}
 	}, 80);
 	}
 }

@@ -280,6 +280,8 @@ async function run(engine) {
 		if (done) break;
 		await page.waitForTimeout(250);
 	}
+	const taMd = await page.evaluate(() => document.getElementById("ta").value);
+	check(engine, "markdown output has no trailing newline", taMd.startsWith("**m**") && !taMd.endsWith("\n"), JSON.stringify(taMd.slice(-10)));
 
 	// G: single-line input; insert enter submits; no newlines possible
 	await page.evaluate(() => document.getElementById("title").focus());
@@ -291,6 +293,31 @@ async function run(engine) {
 	await page.waitForTimeout(400);
 	sub = await page.evaluate(() => window.submissions.at(-1));
 	check(engine, "single-line insert enter submits", sub?.[0] === "title" && sub?.[1].startsWith("B ") && !sub?.[1].includes("\n"), JSON.stringify(sub));
+
+	// G3: every submission is an undo boundary — u walks back through
+	// them one at a time
+	for (const text of ["S one", "S two"]) {
+		await page.evaluate(() => document.getElementById("title").focus());
+		await page.evaluate(() => window.openBroetchen());
+		await awaitFocused(page, await editorFrame(page));
+		await page.keyboard.press("%");
+		await page.keyboard.press("c");
+		await page.keyboard.type(text);
+		await page.keyboard.press("Enter");
+		await page.waitForTimeout(400);
+	}
+	await page.evaluate(() => document.getElementById("title").focus());
+	await page.evaluate(() => window.openBroetchen());
+	const g3f = await editorFrame(page);
+	await awaitFocused(page, g3f);
+	await page.keyboard.press("u");
+	await page.waitForTimeout(250);
+	const g3doc = await g3f.evaluate(() => document.querySelector(".cm-content").textContent);
+	check(engine, "undo walks submission boundaries", g3doc.startsWith("S one"), JSON.stringify(g3doc.slice(0, 20)));
+	await page.keyboard.press("U");
+	await page.waitForTimeout(200);
+	await page.keyboard.press("Escape");
+	await page.waitForTimeout(300);
 
 	// G2: type=search inputs are editable fields too (wikipedia et al)
 	await page.evaluate(() => document.getElementById("sbox").focus());
@@ -576,6 +603,40 @@ async function run(engine) {
 		}
 		const htmlOk = got !== null && (got.includes("<strong>m</strong>") || got.startsWith("m"));
 		check(engine, "rich output pastes html flavor", htmlOk, JSON.stringify(got ?? "none"));
+
+		// plain output: textContent of the html, never the html flavor
+		await page.evaluate(() => {
+			const pb = document.getElementById("pastebox");
+			pb.textContent = "plain seed";
+			pb.focus();
+			window.openBroetchen();
+		});
+		const pf3 = await editorFrame(page);
+		await awaitFocused(page, pf3);
+		await page.keyboard.press(" ");
+		await page.keyboard.press("o");
+		await page.waitForTimeout(300);
+		await page.keyboard.press("p");
+		await page.waitForTimeout(300);
+		const plainBub = await lastBubble(page);
+		check(engine, "chooser picks plain", plainBub === "out: plain", plainBub ?? "");
+		await page.keyboard.press("Enter");
+		let plainGot = null;
+		for (let i = 0; i < 40 && plainGot === null; i++) {
+			const t = await page.evaluate(() => document.getElementById("pastebox").innerText);
+			if (t.includes("m") && !t.startsWith("HTML:")) plainGot = t;
+			else await page.waitForTimeout(250);
+		}
+		check(engine, "plain output writes text only", plainGot !== null && !plainGot.includes("<strong>"), JSON.stringify(plainGot ?? "none"));
+		// let the overlay finish closing or the next open becomes a
+		// shortcut-while-open submit
+		for (let i = 0; i < 40; i++) {
+			const done = await page.evaluate(() =>
+				[...document.querySelectorAll("iframe")].every((f) => f.style.display !== "block"),
+			);
+			if (done) break;
+			await page.waitForTimeout(250);
+		}
 	}
 
 	// P3: a site that swaps the field node mid-edit still receives the

@@ -13,6 +13,7 @@ import { EditorView, keymap } from "@codemirror/view";
 import {
 	commands,
 	helix,
+	helixAddCheckpoint,
 	helixModeInfo,
 	helixSelectionLayers,
 	type HelixBinding,
@@ -62,6 +63,7 @@ function send(msg: EditorMessage) {
 const OUTPUT_LABELS: Record<OutputMode, string> = {
 	text: "raw text",
 	rich: "rich",
+	plain: "plain",
 	markdown: "md",
 	html: "html",
 	typst: "typ",
@@ -78,6 +80,7 @@ let lastSubmitted: string | null = null;
 /// the converted text actually written to the field; while the field
 /// still matches it, the buffer keeps the typst source on reopen
 let lastWritten: string | null = null;
+let submittedState: EditorState | null = null;
 
 const richCompartment = new Compartment();
 const chooserCompartment = new Compartment();
@@ -160,7 +163,7 @@ function openOutputChooser() {
 		return;
 	}
 	bubble(
-		`out: ${OUTPUT_LABELS[outputMode]} [space] rich [m] md [h] html [t] typ`,
+		`out: ${OUTPUT_LABELS[outputMode]} [space] rich [p] plain [m] md [h] html [t] typ`,
 		true,
 	);
 	const close = () => {
@@ -176,6 +179,7 @@ function openOutputChooser() {
 			Prec.highest(
 				keymap.of([
 					{ key: " ", run: pick("rich") },
+					{ key: "p", run: pick("plain") },
 					{ key: "m", run: pick("markdown") },
 					{ key: "h", run: pick("html") },
 					{ key: "t", run: pick("typst") },
@@ -192,7 +196,7 @@ function openOutputChooser() {
 							if (["Shift", "Meta", "Alt", "Control"].includes(event.key)) {
 								return false;
 							}
-							if (![" ", "m", "h", "t", "Escape"].includes(event.key)) {
+							if (![" ", "p", "m", "h", "t", "Escape"].includes(event.key)) {
 								close();
 								bubble("out: kept");
 							}
@@ -235,12 +239,11 @@ async function outputText(): Promise<{ text: string; html?: string }> {
 			const { htmlToMarkdown, typstToMarkdown } = await import(
 				"broetchen-typst"
 			);
-			return {
-				text:
-					daemonHtml !== null
-						? await htmlToMarkdown(daemonHtml)
-						: await typstToMarkdown(doc),
-			};
+			const md =
+				daemonHtml !== null
+					? await htmlToMarkdown(daemonHtml)
+					: await typstToMarkdown(doc);
+			return { text: md.replace(/\n+$/, "") };
 		}
 		let html = daemonHtml;
 		if (html === null) {
@@ -248,6 +251,9 @@ async function outputText(): Promise<{ text: string; html?: string }> {
 			html = await typstToHtml(doc);
 		}
 		if (outputMode === "html") return { text: html };
+		// plain: the html's textContent, the way brot derives it — never
+		// the html flavor, even in contenteditables
+		if (outputMode === "plain") return { text: htmlToPlainText(html) };
 		// rich: plain text for plain fields, the html flavor for
 		// contenteditables (pasted-in formatting, e.g. gmail)
 		return { text: htmlToPlainText(html), html };
@@ -262,6 +268,9 @@ let submitting = false;
 async function submit(close = true) {
 	if (view === null || submitting) return;
 	submitting = true;
+	// snapshot now; the first change after this submission pushes it as
+	// an undo checkpoint, so u walks back through submissions
+	submittedState = view.state;
 	try {
 		const out = await outputText();
 		lastSubmitted = view.state.doc.toString();
@@ -717,6 +726,14 @@ function createEditor(init: Extract<HostMessage, { type: "broetchen-init" }>) {
 			insertEnter,
 			EditorView.updateListener.of((update) => {
 				if (update.docChanged) {
+					// the first change after a submission marks its boundary
+					if (submittedState !== null && view !== null) {
+						const snap = submittedState;
+						submittedState = null;
+						queueMicrotask(() => {
+							if (view !== null) helixAddCheckpoint(view, snap);
+						});
+					}
 					scheduleLive(update.state.doc.toString());
 				}
 			}),

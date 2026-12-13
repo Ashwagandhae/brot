@@ -1,0 +1,23 @@
+<!doctype html>
+<html>
+	<head><meta charset="utf-8" /><style>:root{color-scheme:dark}body{background:#1e1e22;color:#ddd;font:15px system-ui;padding:40px}#editor .ProseMirror{background:#2a2a30;border-radius:8px;padding:12px;outline:none;min-height:22px}</style></head>
+	<body>
+		<div id="editor"></div>
+		<script>
+			window.__openListeners=[];window.__stored={};
+			window.browser={runtime:{getURL:(p)=>window.EDITOR_BASE+"/"+p,onMessage:{addListener:(fn)=>window.__openListeners.push(fn)}},storage:{local:{get:async(k)=>(k in window.__stored?{[k]:window.__stored[k]}:{}),set:async(o)=>{Object.assign(window.__stored,o)},remove:async(k)=>{delete window.__stored[k]}},onChanged:{addListener:()=>{}}}};
+			window.openBroetchen=()=>window.__openListeners.forEach((fn)=>fn({type:"broetchen-open"}));
+		</script>
+		<script type="module">
+			import { EditorState } from "https://esm.sh/prosemirror-state@1.4.3";
+			import { EditorView } from "https://esm.sh/prosemirror-view@1.33.8?deps=prosemirror-state@1.4.3";
+			import { schema } from "https://esm.sh/prosemirror-schema-basic@1.2.2";
+			const state = EditorState.create({
+				schema,
+				doc: schema.node("doc", null, [schema.node("paragraph", null, [schema.text("teams draft")])]),
+			});
+			new EditorView(document.getElementById("editor"), { state });
+			window.__fwReady = true;
+		</script>
+	</body>
+</html>

@@ -1,0 +1,18 @@
+<!doctype html>
+<html>
+	<head><meta charset="utf-8" /><style>body{font:15px system-ui;padding:40px}#editor{min-height:60px}</style></head>
+	<body>
+		<div id="editor"><p>ck draft</p></div>
+		<script>
+			window.__openListeners=[];window.__stored={};
+			window.browser={runtime:{getURL:(p)=>window.EDITOR_BASE+"/"+p,onMessage:{addListener:(fn)=>window.__openListeners.push(fn)}},storage:{local:{get:async(k)=>(k in window.__stored?{[k]:window.__stored[k]}:{}),set:async(o)=>{Object.assign(window.__stored,o)},remove:async(k)=>{delete window.__stored[k]}},onChanged:{addListener:()=>{}}}};
+			window.openBroetchen=()=>window.__openListeners.forEach((fn)=>fn({type:"broetchen-open"}));
+		</script>
+		<script src="https://cdn.ckeditor.com/ckeditor5/41.4.2/classic/ckeditor.js"></script>
+		<script>
+			ClassicEditor.create(document.getElementById("editor"))
+				.then(() => { window.__fwReady = true; })
+				.catch((e) => { window.__fwError = String(e); });
+		</script>
+	</body>
+</html>

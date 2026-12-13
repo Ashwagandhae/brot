@@ -1,7 +1,13 @@
 /// messages between the content script (parent page) and the editor iframe
 
 export type InputMode = "raw" | "rich";
-export type OutputMode = "text" | "rich" | "markdown" | "html" | "typst";
+export type OutputMode =
+	| "text"
+	| "rich"
+	| "plain"
+	| "markdown"
+	| "html"
+	| "typst";
 
 export interface ElementSettings {
 	inputMode: InputMode;

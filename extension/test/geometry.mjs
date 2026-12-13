@@ -99,7 +99,10 @@ async function run(engine) {
 			check(engine, pos.name, "bubble on screen", onScreen, JSON.stringify(g.bub));
 			const roomAbove = g.fr.y >= 40;
 			if (roomAbove) {
-				check(engine, pos.name, "bubble above top-right", g.bub.b <= g.fr.y + 2 && Math.abs(g.bub.r - Math.min(g.fr.r, VW - 4)) <= 16, JSON.stringify({ bub: g.bub, fr: g.fr }));
+				// with the strip on top and the command line closed the bubble
+				// may hug the visible editor edge: one strip (28px) into the
+				// window, never below it
+				check(engine, pos.name, "bubble above top-right", g.bub.b <= g.fr.y + 28 + 2 && Math.abs(g.bub.r - Math.min(g.fr.r, VW - 4)) <= 16, JSON.stringify({ bub: g.bub, fr: g.fr }));
 			}
 		} else {
 			check(engine, pos.name, "bubble exists", false, "none");

@@ -1,0 +1,26 @@
+<!doctype html>
+<html>
+	<head><meta charset="utf-8" /><style>:root{color-scheme:dark}body{background:#313338;color:#dbdee1;font:15px system-ui;padding:40px}#root [contenteditable]{background:#383a40;border-radius:8px;padding:12px;outline:none;min-height:22px}</style></head>
+	<body>
+		<div id="root"></div>
+		<script>
+			window.__openListeners=[];window.__stored={};
+			window.browser={runtime:{getURL:(p)=>window.EDITOR_BASE+"/"+p,onMessage:{addListener:(fn)=>window.__openListeners.push(fn)}},storage:{local:{get:async(k)=>(k in window.__stored?{[k]:window.__stored[k]}:{}),set:async(o)=>{Object.assign(window.__stored,o)},remove:async(k)=>{delete window.__stored[k]}},onChanged:{addListener:()=>{}}}};
+			window.openBroetchen=()=>window.__openListeners.forEach((fn)=>fn({type:"broetchen-open"}));
+		</script>
+		<script type="module">
+			import React from "https://esm.sh/react@18.3.1";
+			import { createRoot } from "https://esm.sh/react-dom@18.3.1/client?deps=react@18.3.1";
+			import { createEditor } from "https://esm.sh/slate@0.103.0";
+			import { Slate, Editable, withReact } from "https://esm.sh/slate-react@0.110.3?deps=react@18.3.1,react-dom@18.3.1,slate@0.103.0";
+			const editor = withReact(createEditor());
+			window.__slateEditor = editor;
+			const initialValue = [{ type: "paragraph", children: [{ text: "discord draft" }] }];
+			createRoot(document.getElementById("root")).render(
+				React.createElement(Slate, { editor, initialValue },
+					React.createElement(Editable, { role: "textbox", "aria-label": "Message" })),
+			);
+			window.__fwReady = true;
+		</script>
+	</body>
+</html>

@@ -1,0 +1,25 @@
+<!doctype html>
+<html>
+	<head><meta charset="utf-8" /><style>:root{color-scheme:dark}body{background:#1f1f1f;color:#e8eaed;font:15px system-ui;padding:40px}#editor{background:#2d2e30;border-radius:8px;padding:12px;outline:none;min-height:22px}</style></head>
+	<body>
+		<div id="editor" contenteditable="true" role="textbox"></div>
+		<script>
+			window.__openListeners=[];window.__stored={};
+			window.browser={runtime:{getURL:(p)=>window.EDITOR_BASE+"/"+p,onMessage:{addListener:(fn)=>window.__openListeners.push(fn)}},storage:{local:{get:async(k)=>(k in window.__stored?{[k]:window.__stored[k]}:{}),set:async(o)=>{Object.assign(window.__stored,o)},remove:async(k)=>{delete window.__stored[k]}},onChanged:{addListener:()=>{}}}};
+			window.openBroetchen=()=>window.__openListeners.forEach((fn)=>fn({type:"broetchen-open"}));
+		</script>
+		<script type="module">
+			import { createEditor, $getRoot, $createParagraphNode, $createTextNode } from "https://esm.sh/lexical@0.17.1";
+			import { registerPlainText } from "https://esm.sh/@lexical/plain-text@0.17.1?deps=lexical@0.17.1";
+			const editor = createEditor({ namespace: "gm", onError: (e) => { throw e; } });
+			editor.setRootElement(document.getElementById("editor"));
+			registerPlainText(editor);
+			editor.update(() => {
+				const p = $createParagraphNode();
+				p.append($createTextNode("messages draft"));
+				$getRoot().append(p);
+			});
+			window.__fwReady = true;
+		</script>
+	</body>
+</html>

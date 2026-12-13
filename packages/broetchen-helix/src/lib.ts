@@ -404,6 +404,17 @@ type CommandDef<M> = ExplicitCommandDef<M> | string;
  * external undo UI (like app-level actions); the `u` keybinding also
  * runs through here.
  */
+/// push an undo checkpoint of a PAST state (a pre-change snapshot),
+/// so hosts can mark boundaries like submissions; a state already at
+/// the top of the stack dedupes
+export function helixAddCheckpoint(view: ViewLike, state: EditorState) {
+	const history = view.state.field(historyField, false);
+	if (history?.checkpoints[0]?.doc.eq(state.doc) === true) return;
+	view.dispatch({
+		effects: historyEffect.of({ type: "add", state }),
+	});
+}
+
 export function helixUndo(
 	view: EditorView,
 	count = 1,

@@ -6,6 +6,7 @@ export {
 	helixUndo,
 	helixRedo,
 	paste,
+	helixAddCheckpoint,
 	helixModeColors,
 	type HelixModeColors,
 	type HelixModeColorSet,
