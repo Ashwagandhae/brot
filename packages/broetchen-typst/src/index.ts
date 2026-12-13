@@ -41,5 +41,11 @@ export {
 	type SelectionHtmlRenderer,
 	type TypstClipboard,
 } from "./selectionHtml";
-export { htmlToTypst, markdownToTypst, htmlToMarkdown } from "./pandoc";
+export {
+	htmlToTypst,
+	markdownToTypst,
+	htmlToMarkdown,
+	typstToHtml,
+	typstToMarkdown,
+} from "./pandoc";
 export { insertNewlineContinueTypstList } from "./continueList";

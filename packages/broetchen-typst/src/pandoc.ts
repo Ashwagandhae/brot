@@ -237,6 +237,27 @@ return {
 }
 `;
 
+const IDENTITY_FILTER = `return {}`;
+
+/// typst -> html without a daemon: pandoc's typst reader covers the
+/// markup subset (headings, emphasis, lists, raw, links, tables); it
+/// does not evaluate scripting, which a compiling previewer does
+export async function typstToHtml(typst: string): Promise<string> {
+	return await pandocConvert(
+		{ from: "typst", to: "html" },
+		typst,
+		IDENTITY_FILTER,
+	);
+}
+
+export async function typstToMarkdown(typst: string): Promise<string> {
+	return await pandocConvert(
+		{ from: "typst", to: MARKDOWN_TARGET },
+		typst,
+		IDENTITY_FILTER,
+	);
+}
+
 export async function htmlToTypst(html: string): Promise<string> {
 	return await pandocConvert(
 		{ from: "html+smart", to: "typst" },

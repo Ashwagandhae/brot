@@ -199,27 +199,27 @@ async function outputText(): Promise<string> {
 	if (inputMode === "raw" || outputMode === "typst" || outputMode === "text") {
 		return doc;
 	}
-	const html = await renderHtml();
-	if (html === null) {
-		bubble("no daemon — submitting typst source instead");
-		return doc;
-	}
-	switch (outputMode) {
-		case "html":
-			return html;
-		case "rich":
-			return htmlToPlainText(html);
-		case "markdown": {
-			try {
-				const { htmlToMarkdown } = await import("broetchen-typst");
-				return await htmlToMarkdown(html);
-			} catch {
-				bubble("markdown conversion failed — submitting typst source");
-				return doc;
-			}
+	// the daemon's compiling renderer is most faithful; without one,
+	// pandoc's typst reader converts whole documents daemon-free
+	try {
+		const daemonHtml = await renderHtml();
+		if (outputMode === "markdown") {
+			const { htmlToMarkdown, typstToMarkdown } = await import(
+				"broetchen-typst"
+			);
+			return daemonHtml !== null
+				? await htmlToMarkdown(daemonHtml)
+				: await typstToMarkdown(doc);
 		}
-		default:
-			return doc;
+		let html = daemonHtml;
+		if (html === null) {
+			const { typstToHtml } = await import("broetchen-typst");
+			html = await typstToHtml(doc);
+		}
+		return outputMode === "html" ? html : htmlToPlainText(html);
+	} catch {
+		bubble("conversion failed — submitting typst source");
+		return doc;
 	}
 }
 
