@@ -84,10 +84,8 @@ pub async fn update_path(
         let pause = state.git.pause_commits().await;
         write_note(state, &new_path, note).await?;
         delete_note(state, &current_path).await?;
-        state
-            .git
-            .commit_renamed(&current_path, &new_path, pause)
-            .await;
+
+        state.git.commit_renamed(&current_path, &new_path, pause);
     }
     Ok(new_path)
 }

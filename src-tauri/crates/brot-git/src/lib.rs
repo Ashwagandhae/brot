@@ -107,7 +107,7 @@ struct Inner {
     timers: Mutex<Timers>,
     last_sync: Mutex<Option<LastSync>>,
     /// serializes all git operations
-    op_lock: Mutex<()>,
+    op_lock: Arc<Mutex<()>>,
     host: Box<dyn GitHost>,
 }
 
@@ -124,7 +124,7 @@ impl GitManager {
                     editing_since: None,
                 }),
                 last_sync: Mutex::new(None),
-                op_lock: Mutex::new(()),
+                op_lock: Arc::new(Mutex::new(())),
                 host: Box::new(host),
             }),
         }
@@ -240,21 +240,25 @@ impl GitManager {
         }));
     }
 
-    pub async fn pause_commits(&self) -> CommitPause<'_> {
+    pub async fn pause_commits(&self) -> CommitPause {
         CommitPause {
-            _guard: self.inner.op_lock.lock().await,
+            _guard: self.inner.op_lock.clone().lock_owned().await,
         }
     }
 
-    pub async fn commit_renamed(&self, from: &str, to: &str, pause: CommitPause<'_>) {
+    pub fn commit_renamed(&self, from: &str, to: &str, pause: CommitPause) {
         let message = format!("brot\n\nRenamed-From: {from}\nRenamed-To: {to}\n");
-        self.inner.commit_locked(message).await;
-        drop(pause);
+        let inner = self.inner.clone();
+        // do on new thread to reduce wait time
+        self.inner.host.spawn(Box::pin(async move {
+            inner.commit_locked(message).await;
+            drop(pause);
+        }));
     }
 }
 
-pub struct CommitPause<'a> {
-    _guard: tokio::sync::MutexGuard<'a, ()>,
+pub struct CommitPause {
+    _guard: tokio::sync::OwnedMutexGuard<()>,
 }
 
 impl Inner {
@@ -695,9 +699,18 @@ mod tests {
             alt: Some(320.0),
         };
         let message = with_geo_trailers("brot".to_owned(), Some(location));
-        assert_eq!(message, "brot\n\nGeo-Lat: 1.5\nGeo-Lon: -2.25\nGeo-Alt: 320\n");
+        assert_eq!(
+            message,
+            "brot\n\nGeo-Lat: 1.5\nGeo-Lon: -2.25\nGeo-Alt: 320\n"
+        );
 
-        let no_alt = with_geo_trailers("brot".to_owned(), Some(GeoLocation { alt: None, ..location }));
+        let no_alt = with_geo_trailers(
+            "brot".to_owned(),
+            Some(GeoLocation {
+                alt: None,
+                ..location
+            }),
+        );
         assert!(!no_alt.contains("Geo-Alt"));
 
         assert_eq!(with_geo_trailers("brot".to_owned(), None), "brot");
