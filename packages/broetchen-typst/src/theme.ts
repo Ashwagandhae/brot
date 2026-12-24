@@ -8,7 +8,8 @@ export const theme = EditorView.theme(
 			"--text": "oklch(0.85 0 0)",
 			"--text-string": "oklch(0.7 0.2 140)",
 			"--text-cursor": "oklch(0 0 0)",
-			"--back": "oklch(0.3 0 0)",
+			"--back": "oklch(0.26 0 0)",
+			"--back-1": "oklch(0.35 0 0)",
 			"--back-translucent": "oklch(1 0 0 / 0.1)",
 			"--back-translucent-1": "oklch(1 0 0 / 0.05)",
 			"--font-prop": "Atkinson Hyperlegible Next Variable",
@@ -103,6 +104,7 @@ export const theme = EditorView.theme(
 			color: "var(--hx-cursor-fg)",
 		},
 		".cm-hx-status-panel": {
+			fontFamily: "var(--font-mono)",
 			display: "none",
 		},
 		".cm-panels": {
@@ -133,6 +135,19 @@ export const theme = EditorView.theme(
 			background: "var(--back-translucent)",
 			border: "none",
 			color: "var(--text)",
+		},
+		".cm-hx-command-panel": {
+			fontFamily: "var(--font-mono)",
+		},
+		".cm-hx-command-panel-label": {
+			fontFamily: "var(--font-prop)",
+			background: "var(--back-1)",
+			padding: "0px 4px",
+			borderRadius: "0px 8px 8px 0px",
+		},
+		".cm-hx-command-input": {
+			fontFamily: "var(--font-mono)",
+			paddingLeft: "4px",
 		},
 	},
 	{ dark: true },

@@ -133,6 +133,9 @@ export class CommandPanel implements Panel {
 			display: "flex",
 		});
 		this.label = $el("span");
+
+		this.label.classList.add("cm-hx-command-panel-label");
+
 		this.inputContainer.append(this.label);
 
 		this.commandPopup.classList.add("cm-hx-command-popup");
@@ -184,27 +187,27 @@ export class CommandPanel implements Panel {
 
 		switch (mode) {
 			case SearchMode.Normal: {
-				label = "search:";
+				label = "search";
 				break;
 			}
 			case SearchMode.Global: {
-				label = "global-search:";
+				label = "global-search";
 				break;
 			}
 			case SearchMode.Selection: {
-				label = "select:";
+				label = "select";
 				break;
 			}
 			case SearchMode.Keep: {
-				label = "keep:";
+				label = "keep";
 				break;
 			}
 			case SearchMode.Remove: {
-				label = "remove:";
+				label = "remove";
 				break;
 			}
 			case SearchMode.Split: {
-				label = "split:";
+				label = "split";
 				break;
 			}
 		}
