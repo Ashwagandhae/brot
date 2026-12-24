@@ -11,7 +11,7 @@ export function getPlatformName(): Platform {
 		? "tab"
 		: navigator.userAgent.includes("Android")
 			? "android"
-			: "window";
+			: "android";
 }
 
 export function isTauri(): boolean {

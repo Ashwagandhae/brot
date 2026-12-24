@@ -275,7 +275,11 @@ export class CommandPanel implements Panel {
 		input.classList.add("cm-hx-command-input");
 		input.type = "text";
 
-		input.enterKeyHint = "go";
+		input.enterKeyHint = "send";
+		input.autocapitalize = "off";
+		input.autocomplete = "off";
+		input.setAttribute("autocorrect", "off");
+		input.spellcheck = false;
 
 		let open = true;
 
@@ -298,9 +302,9 @@ export class CommandPanel implements Panel {
 		});
 
 		input.addEventListener("keydown", (event) => {
-			if (event.isComposing) {
-				return;
-			}
+			// if (event.isComposing) {
+			// 	return;
+			// }
 
 			const isEnter = event.key === "Enter";
 

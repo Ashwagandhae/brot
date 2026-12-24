@@ -99,7 +99,7 @@
     right: 0;
     height: 32px; /* keep in sync with barHeight above */
     box-sizing: border-box;
-    padding: 0 8px;
+    padding: 0 4px;
 
     display: flex;
     flex-direction: row;
@@ -109,26 +109,24 @@
     background: var(--back-1);
     z-index: 100000;
 
-    font-family: var(--code-font);
-    font-size: 12px;
+    font-size: 20px;
   }
 
   .bubbles {
     display: flex;
     flex-direction: row;
-    gap: 2px;
-    padding: 2px;
     border-radius: 12px;
-    background: var(--back);
   }
 
   .bubble {
-    padding: 2px 10px;
-    border-radius: 10px;
+    height: 24px;
+    box-sizing: border-box;
+    padding: 0px 12px;
+    border-radius: 8px;
     background: none;
     color: var(--text-weak);
     text-transform: uppercase;
-    letter-spacing: 0.05em;
+    font-size: 16px;
   }
 
   .bubble.active {
@@ -137,23 +135,22 @@
   }
 
   .minor {
+    height: 24px;
+    box-sizing: border-box;
     display: flex;
     flex-direction: row;
     align-items: center;
     gap: 6px;
 
-    padding: 2px 10px;
-    border-radius: 10px;
+    padding: 0px 12px;
+    border-radius: 8px;
     background: var(--back-3);
     color: var(--text);
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
+    font-size: 16px;
   }
 
   .minor .close {
     color: var(--text-weak);
-    font-size: 14px;
     line-height: 1;
-    text-transform: none;
   }
 </style>
