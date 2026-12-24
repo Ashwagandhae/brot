@@ -2135,7 +2135,10 @@ function moveNextWordStart(view: EditorView, mode: NormalLikeMode) {
 		return categorize(doc.sliceString(pos, nextClusterBreak(doc, pos, true)));
 	};
 	const tr = view.state.changeByRange((range) => {
-		const start = Math.max(range.head, range.anchor);
+		const backward = range.head < range.anchor;
+		const start = backward
+			? nextClusterBreak(doc, range.head, true)
+			: range.head;
 		if (start >= doc.length) return { range };
 		let head = start;
 		const startCat = catAt(head);
@@ -2148,16 +2151,18 @@ function moveNextWordStart(view: EditorView, mode: NormalLikeMode) {
 			head = nextClusterBreak(doc, head, true);
 		}
 		if (head === start) return { range };
-		let anchor: number;
+
+		let anchor = range.anchor;
 		if (normal) {
-			const before =
-				start > 0 ? catAt(nextClusterBreak(doc, start, false)) : null;
-			anchor =
-				before != null && before === catAt(start)
-					? Math.min(range.anchor, range.head)
-					: start;
-		} else {
-			anchor = range.anchor;
+			const cursor = nextClusterBreak(doc, start, false);
+			anchor = catAt(cursor) === catAt(start) ? cursor : start;
+		} else if (backward) {
+			const newCursor = nextClusterBreak(doc, head, false);
+			if (newCursor >= range.anchor) {
+				anchor = nextClusterBreak(doc, range.anchor, false);
+			} else {
+				head = newCursor;
+			}
 		}
 		return { range: EditorSelection.range(anchor, head) };
 	});
@@ -2740,7 +2745,9 @@ function adaptBinding(binding: Exclude<HelixBinding, null>) {
 		}
 		descriptor.run(view, { count: cmdCount(mode) });
 	};
-	return descriptor.checkpoint ? { checkpoint: true as const, command } : command;
+	return descriptor.checkpoint
+		? { checkpoint: true as const, command }
+		: command;
 }
 
 /// insert-mode commands are plain functions: checkpoint is implicit in
