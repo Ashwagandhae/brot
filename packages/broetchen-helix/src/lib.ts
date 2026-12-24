@@ -3815,6 +3815,9 @@ function fixInitialSelection(view: EditorView, options: Options) {
 		// transaction would disturb it (e.g. a pending completion query,
 		// which @codemirror/autocomplete cancels on any non-typing
 		// selection change)
+		if (view.state.field(modeField).type === ModeType.Insert) {
+			return;
+		}
 		if (options.deferSelectionWidening?.(view.state)) {
 			setTimeout(widen, 50);
 			return;

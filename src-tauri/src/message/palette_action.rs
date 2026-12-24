@@ -127,7 +127,7 @@ async fn generate_palette_actions(
                 }
                 for arg in &mut args {
                     if arg == "$note_selection" {
-                        *arg = "0:1".to_owned();
+                        *arg = "0:0".to_owned();
                     }
                 }
 

@@ -275,6 +275,8 @@ export class CommandPanel implements Panel {
 		input.classList.add("cm-hx-command-input");
 		input.type = "text";
 
+		input.enterKeyHint = "go";
+
 		let open = true;
 
 		input.addEventListener("blur", () => {
