@@ -40,10 +40,13 @@ fn collect(
     node: &HtmlNode,
     out: &mut Vec<(Range<usize>, String)>,
 ) {
-    if let Some(range) = world.range(node.span())
+    if let Some(file_id) = node.span().id()
+        && let Some(range) = world.range(node.span())
         && let Ok(string) = node_to_string(document, node)
     {
-        out.push((range, string));
+        if file_id == world.main_source().id() {
+            out.push((range, string));
+        }
     }
     if let HtmlNode::Element(el) = node {
         for child in &el.children {

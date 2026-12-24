@@ -6,8 +6,6 @@ import { parser as jsParser } from "@lezer/javascript";
 // @ts-ignore
 import { parser as tomlParser } from "lezer-toml";
 
-// bundled parsers highlight immediately; everything else lazy-loads
-// from the language-data registry on first use
 const eagerParsers: Partial<Record<string, Parser>> = {
 	python: pyParser,
 	py: pyParser,

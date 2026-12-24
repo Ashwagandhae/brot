@@ -1,4 +1,9 @@
-import { Facet, StateField, StateEffect, type ChangeSet } from "@codemirror/state";
+import {
+	Facet,
+	StateField,
+	StateEffect,
+	type ChangeSet,
+} from "@codemirror/state";
 import {
 	type EditorView,
 	ViewPlugin,
@@ -15,8 +20,6 @@ import type {
 } from "./types";
 import { getPreviewAreas } from "./previewArea";
 
-/// where previews come from; without a factory the preview extension is
-/// inert
 export const typstPreviewerFactory = Facet.define<
 	TypstPreviewerFactory,
 	TypstPreviewerFactory | null
@@ -203,7 +206,10 @@ export async function selectionToHtml(
 	if (plugin == null || plugin.api == null) return null;
 	const sel = view.state.selection.main;
 	const replace = plugin.init ? undefined : view.state.doc.toString();
-	return await plugin.api.selectionHtml({ start: sel.from, end: sel.to }, replace);
+	return await plugin.api.selectionHtml(
+		{ start: sel.from, end: sel.to },
+		replace,
+	);
 }
 
 export function getHtmlFromCache(

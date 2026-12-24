@@ -20,7 +20,7 @@
   let tagConfigs = getTagConfigsContext();
 
   let partConfigs = $derived(
-    getPartConfigKeys(parts).map((x) => tagConfigs()[x])
+    getPartConfigKeys(parts).map((x) => tagConfigs()[x]),
   );
 
   let partColors = $derived.by(() => {
@@ -37,7 +37,7 @@
   function atLeastOneBold(
     indices: number[] | undefined,
     offset: number,
-    content: string
+    content: string,
   ): boolean {
     if (indices == null) return false;
     return (
@@ -71,8 +71,6 @@
 
 <style>
   .tagPart {
-    /* background: hsla(0, 0%, 100%, 0.15); */
-    /* --level: 0.3; */
     background: oklch(var(--lightness) var(--chroma) var(--hue));
     padding: var(--padding-vertical) 2px;
     line-height: 1;
