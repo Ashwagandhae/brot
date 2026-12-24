@@ -28,28 +28,7 @@
   registry.add(
     {
       refreshPage: async () => {
-        // the recreated note settles in stages (content, fonts,
-        // previews); hold the scroll position until it sticks
-        const main = document.querySelector("main");
-        const scrollTop = main?.scrollTop ?? 0;
         refreshKey = !refreshKey;
-        if (main == null || scrollTop === 0) return;
-        let frames = 0;
-        let cancelled = false;
-        const cancel = () => {
-          cancelled = true;
-        };
-        for (const event of ["wheel", "touchstart", "keydown"]) {
-          main.addEventListener(event, cancel, { once: true, passive: true });
-        }
-        const restore = () => {
-          if (cancelled) return;
-          if (Math.abs(main.scrollTop - scrollTop) > 1) {
-            main.scrollTop = scrollTop;
-          }
-          if (++frames < 40) requestAnimationFrame(restore);
-        };
-        requestAnimationFrame(restore);
       },
     },
     {

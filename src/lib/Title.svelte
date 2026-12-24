@@ -7,12 +7,14 @@
     path,
     indices,
     level,
-  }: { path: string; indices?: number[]; level: number } = $props();
+    color,
+  }: { path: string; indices?: number[]; level: number; color?: string } =
+    $props();
 
   let nodes = $derived(pathToTitleNodes(path));
 </script>
 
-<span class="top">
+<span class="top" style="color: {color ?? 'inherit'}">
   {#each nodes as node}
     {#if node.type == "text"}
       <span class="text">

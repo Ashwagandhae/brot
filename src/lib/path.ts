@@ -2,11 +2,11 @@ import { getContext, setContext } from "svelte";
 import { serverPort } from "./message";
 import type { TagConfigs } from "./tagConfig";
 
-function stripMd(path: string) {
+function stripExtension(path: string) {
 	return path.endsWith(".typ") ? path.slice(0, -4) : path;
 }
 export function pathToTitleString(path: string) {
-	const noUnderscores = stripMd(path).replace(/_/g, " ");
+	const noUnderscores = stripExtension(path).replace(/_/g, " ");
 	return noUnderscores;
 }
 
@@ -73,7 +73,7 @@ function partToTagParts(part: string): TagPartNode[] {
 }
 
 export function pathToTitleNodes(path: string): TitleNode[] {
-	path = stripMd(path);
+	path = stripExtension(path);
 	let underscoreSeperated = seperateChar(path, "_");
 
 	let currentSepCount: number = 0;

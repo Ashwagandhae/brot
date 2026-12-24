@@ -239,7 +239,6 @@
   export async function beforeClose() {
     await saveUnsaved();
     if (editor != null) {
-      console.log("called beforeClose on editor");
       await editor.beforeClose();
     }
   }
@@ -277,7 +276,6 @@
   }
 
   function focusNote(scroll: boolean) {
-    console.log("focusing note");
     registry.get("getEditor")?.().focus();
 
     if (scroll) {
@@ -323,8 +321,14 @@
     class:window={$platform == "window"}
     class:located={historyView?.entries[historyView.index].location != null}
   >
-    <button class="titleBack" onclick={editTitle}>
+    <button class="titleBack" onclick={toggleMinimize}>
       <Title {path} level={2}></Title>
+      {#if historyView != null}
+        {@const entryPath = historyView.entries[historyView.index].path}
+        {#if entryPath != path}
+          <Title path={entryPath} level={2} color="var(--text-error)"></Title>
+        {/if}
+      {/if}
     </button>
     {#if historyView != null}
       {#if historyView.entries[historyView.index].location != null}
@@ -416,6 +420,9 @@
     overflow: scroll;
     background: none;
     color: var(--text-weak);
+    display: flex;
+    flex-direction: row;
+    gap: 4px;
   }
   .focused .titleBack {
     color: var(--text);
